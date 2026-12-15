@@ -1,0 +1,100 @@
+import { For, onMount } from 'solid-js';
+import site from '../content/site.json';
+import { Photo } from '../components/Media';
+import { Icon } from '../components/Icon';
+import { EventList } from '../components/EventList';
+import { InquiryForm, Signup } from '../components/Forms';
+
+export function Events() {
+  return <>
+    <section class="inner atmosphere atmosphere-subtle">
+      <div class="shell">
+        <header class="page-intro">
+          <h1>Events in the DMV</h1>
+          <p class="lead">Find coffee meetups, workshops and more across DC, Maryland and Virginia.</p>
+        </header>
+        <EventList/>
+      </div>
+    </section>
+    <Signup/>
+  </>;
+}
+
+export function About() {
+  return <>
+    <section class="inner atmosphere">
+      <div class="shell mission">
+        <div class="snapshots snapshots-left">
+          <Photo name="coffee-meetup" sizes="250px" eager decorative/>
+          <Photo name="workshop" sizes="230px" decorative/>
+        </div>
+        <div class="mission-copy page-intro">
+          <header class="mission-title">
+            <p class="eyebrow">Our mission</p>
+            <h1>A Place to <span class="text-space-blue">Belong.</span></h1>
+          </header>
+          <div class="mission-story">
+            <p>Third Spæce brings people together in DC, Maryland and Virginia. We make room for the conversations and friendships that can start over a cup of coffee, at a workshop or around a shared table.</p>
+            <p>Home is your first place. Work or school is your second. A third place is somewhere you can show up, spend time with other people and start to feel like a regular.</p>
+            <p>Whether you’ve just moved here or have lived here for years, there’s a seat for you. Come on your own or bring a friend.</p>
+            <a href="/events" class="button">Explore Events <Icon name="arrow-right"/></a>
+          </div>
+        </div>
+        <div class="snapshots snapshots-right">
+          <Photo name="string-lights" sizes="250px" eager decorative/>
+          <Photo name="friends-at-the-table" sizes="230px" decorative/>
+        </div>
+      </div>
+    </section>
+    <Signup/>
+  </>;
+}
+
+export function Contact() {
+  onMount(() => {
+    if (location.hash === '#inquiry') history.replaceState(history.state, '', location.pathname + location.search);
+  });
+  return <section class="inner atmosphere">
+    <div class="shell inquiry-page">
+      <header class="page-intro">
+        <p class="eyebrow">Get in touch</p>
+        <h1>Say Hello.</h1>
+        <p class="lead">Ask about an event, suggest a meetup or work with us on a gathering in the DMV.</p>
+        <a href={'mailto:' + site.email} class="text-link mt-2"><span class="link-label">{site.email}</span> <Icon name="arrow-right"/></a>
+      </header>
+      <InquiryForm/>
+    </div>
+  </section>;
+}
+
+const privacy = [
+  ['Event Updates', 'When you sign up, we send a confirmation link to the email address you provide. The link expires after 24 hours. Once you confirm, we use Resend Contacts to manage event announcements. You can unsubscribe using the link in any announcement.'],
+  ['Messages', 'When you contact us, we use your name, email address, message, inquiry type and any organization you provide to respond. Resend delivers your message to our inbox and sends you a receipt. Inquiries do not sign you up for announcements.'],
+  ['Events on Luma', 'Luma manages event registration, tickets, payments and waitlists. Information you submit on Luma is handled under its privacy policy. We may receive registration details as event organizers.'],
+  ['Website Services', 'Cloudflare hosts this website. We use Turnstile and request limits to reduce spam. Cloudflare may process network and browser information for these purposes. When enabled, Cloudflare Web Analytics helps us understand page visits and performance.'],
+  ['Your Choices', 'We keep correspondence as needed to handle inquiries. Subscription records and unsubscribe preferences are kept in Resend to manage delivery and respect your choices. Contact us to ask about, correct or delete information you have shared.'],
+];
+const terms = [
+  ['Using the Site', 'Use this website to explore Third Spæce gatherings, sign up for announcements or get in touch. Please provide accurate information and use an email address you control. Do not use forms to send spam or disrupt the site.'],
+  ['Attending an Event', 'Our calendar is a guide. Check the Luma listing for current dates, venue details, eligibility, prices and cancellation or refund terms. Registration, ticketing and payments take place on Luma under the terms shown there.'],
+  ['Emails and Inquiries', 'Joining the email list does not reserve a seat. Sending us a proposal does not establish a partnership or confirm an event. We’ll contact you directly about any next steps.'],
+  ['Our Community', 'Treat other attendees, hosts and venue staff with respect. Follow the event and venue rules and ask before photographing or sharing another person’s image.'],
+];
+export function Policies(props: {privacy?: boolean}) {
+  return <article class="shell inner policy">
+    <h1>{props.privacy ? 'Privacy Policy' : 'Terms of Use'}</h1>
+    <For each={props.privacy ? privacy : terms}>{([title, text]) => <section class="mt-6">
+      <h2>{title}</h2><p class="mt-2">{text}</p>
+    </section>}</For>
+    <p class="mt-8">Questions? <a class="inline-link" href={'mailto:' + site.email}>{site.email}</a></p>
+  </article>;
+}
+
+export function Missing() {
+  return <section class="shell inner focused">
+    <p class="eyebrow">404</p>
+    <h1>Lost in Spæce?</h1>
+    <p class="lead">We couldn’t find that page. There’s still a seat for you.</p>
+    <div class="actions mt-6"><a class="button" href="/">Back Home</a><a class="button" href="/events">See Events</a></div>
+  </section>;
+}
