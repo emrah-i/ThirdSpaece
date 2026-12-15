@@ -2,9 +2,9 @@ import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { createMiddleware } from 'hono/factory';
 import site from '../content/site.json';
-import type { EventPageData, Feed } from '../shared/events';
+import { eventPageFromFeed, type EventPageData, type Feed } from '../shared/events';
 import { emailAddress, isToken, readInquiry } from '../shared/forms';
-import { loadEvents } from './calendar';
+import { calendarFile, loadEvents } from './calendar';
 import { readToken } from './confirm';
 import { joinSegment, sendConfirmation, sendInquiry } from './resend';
 import type { Env } from './env';
@@ -53,19 +53,24 @@ app.get('/api/events', async c => {
   return c.json(feed, feed.unavailable ? 503 : 200);
 });
 
+app.get('/api/events/:id/calendar.ics', async c => {
+  const feed = await eventFeed(c, false);
+  if (feed.unavailable) return c.text('Calendar unavailable', 503);
+  const event = feed.events.find(item => item.id === c.req.param('id'));
+  if (!event) return c.notFound();
+  return new Response(calendarFile(event), { headers: {
+    'Content-Type': 'text/calendar; charset=utf-8',
+    'Content-Disposition': 'attachment; filename="third-spaece.ics"',
+    'Cache-Control': 'no-store',
+  } });
+});
+
 app.get('/event-detail', c => c.redirect('/events', 302));
 
 app.get('/events/:id', async c => {
   const id = c.req.param('id');
   const allowed = /^[a-f0-9]{32}$/.test(id) || (c.get('local') && /^sample-(upcoming|past)-[1-9][0-9]*$/.test(id));
-  let page: EventPageData = { status: 'missing' };
-  if (allowed) {
-    const feed = await eventFeed(c, true);
-    const upcoming = feed.events.find(event => event.id === id);
-    const event = upcoming ?? feed.pastEvents?.find(item => item.id === id);
-    if (event) page = { status: 'ready', event, past: !upcoming, sample: !!feed.preview };
-    else if (feed.unavailable) page = { status: 'unavailable' };
-  }
+  const page: EventPageData = allowed ? eventPageFromFeed(await eventFeed(c, true), id) : { status: 'missing' };
 
   const shell = await c.env.ASSETS.fetch(new URL('/event-detail', c.req.url));
   if (!shell.ok) return new Response('Event page unavailable.', { status: 503 });

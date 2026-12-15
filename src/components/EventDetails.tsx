@@ -1,6 +1,8 @@
 import { createSignal, For, onMount, Show } from 'solid-js';
 import site from '../content/site.json';
-import type { EventPageData, Listing } from '../shared/events';
+import { eventPageFromFeed, type EventPageData, type Feed, type Listing, type Organization } from '../shared/events';
+import { calendarLinks, directionLinks } from '../shared/calendar';
+import { EventMenu } from './EventMenu';
 import { Icon } from './Icon';
 import { Photo } from './Media';
 
@@ -28,11 +30,49 @@ export function EventInfo(props: { event: Listing; hideTime?: boolean }) {
   </div>;
 }
 
+function Organizations(props: { items: Organization[] }) {
+  return <ul class="event-organizations">
+    <For each={props.items}>{(company, index) => {
+      const initials = company.name.split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase();
+      return <li>
+        <a href={company.socialUrl?.startsWith('https://') ? company.socialUrl : undefined}
+          target="_blank" rel="noopener noreferrer">
+          <Show when={company.logo} fallback={<span class="monogram" aria-hidden="true">{initials}</span>}>
+            <img src={company.logo} width="32" height="32" alt=""/>
+          </Show>
+          <span>{company.name}</span>
+        </a>
+        <Show when={index() < props.items.length - 1}>
+          <span class="org-separator" aria-hidden="true">,</span>
+        </Show>
+      </li>;
+    }}</For>
+  </ul>;
+}
+
 export function EventDetails() {
   const [data, setData] = createSignal<EventPageData>();
-  onMount(() => {
+  onMount(async () => {
     const value = document.getElementById('event-page-data')?.textContent;
-    setData(value ? JSON.parse(value) as EventPageData : { status: 'missing' });
+    if (value) {
+      setData(JSON.parse(value) as EventPageData);
+      return;
+    }
+    const id = location.pathname.split('/')[2];
+    if (!import.meta.env.DEV || !id) {
+      setData({ status: 'missing' });
+      return;
+    }
+
+    try {
+      const response = await fetch('/api/events?include=past', { signal: AbortSignal.timeout(9000) });
+      if (!response.ok) throw new Error();
+      const page = eventPageFromFeed(await response.json() as Feed, id);
+      setData(page);
+      if (page.status === 'ready') document.title = page.event.title + ' | Third Spæce';
+    } catch {
+      setData({ status: 'unavailable' });
+    }
   });
   const detail = () => {
     const page = data();
@@ -40,7 +80,17 @@ export function EventDetails() {
   };
   return <section class="inner atmosphere atmosphere-subtle">
     <div class="shell">
-      <a href="/events" class="text-link event-back"><Icon name="arrow-left"/><span class="link-label">Back to Events</span></a>
+      <div class="event-actions">
+        <a href="/events" class="text-link event-back"><Icon name="arrow-left"/><span class="link-label">Back to Events</span></a>
+        <Show when={detail()} keyed>{page => {
+          const href = page.event.url || site.calendarUrl;
+          return <Show when={!page.past && !page.event.registrationClosed && href}>
+            <a class="button luma-action" href={href}>
+              {page.event.url ? 'Register on Luma' : 'Open Luma Calendar'} <Icon name="external-link"/>
+            </a>
+          </Show>;
+        }}</Show>
+      </div>
       <Show when={detail()} keyed fallback={
         <div class="event-detail-state" role="status">
           <h1>{data()?.status === 'unavailable' ? 'Event Unavailable' : data() ? 'Event Not Found' : 'Event Details'}</h1>
@@ -55,7 +105,9 @@ export function EventDetails() {
       }>
         {page => {
           const event = page.event;
-          const sample = page.sample ? event.sampleDetails : undefined;
+          const closed = page.past || event.registrationClosed;
+          const summary = event.summary || event.description;
+          const story = page.past ? event.recap : event.summary && event.description;
           const date = new Date(event.start);
           const day = new Intl.DateTimeFormat('en-US', {
             weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: event.timeZone,
@@ -63,22 +115,26 @@ export function EventDetails() {
           const clock = new Intl.DateTimeFormat('en-US', {
             hour: 'numeric', minute: '2-digit', timeZone: event.timeZone, timeZoneName: 'short',
           });
-          const lumaUrl = page.sample ? '' : event.url || (!page.past && site.calendarUrl) || '';
-          const lumaLabel = page.past ? 'View on Luma' : event.url ? 'Register on Luma' : 'Open Luma Calendar';
+          const physical = event.location?.trim() && !/^(https?:|online\b|virtual\b|zoom\b|tbd\b|to be announced|location hidden)/i.test(event.location.trim());
 
           return <article class="event-detail">
             <div class="event-detail-body">
               <header class="event-detail-heading">
-                <p class="eyebrow">
-                  <span>{page.past ? 'Past Event' : 'Upcoming Event'}</span>
-                  <Show when={page.sample}><span aria-hidden="true">·</span><span class="event-sample-label">Sample Event</span></Show>
-                </p>
                 <h1>{event.title}</h1>
-                <Show when={event.description}><p class="event-description">{event.description}</p></Show>
+                <Show when={summary}><p class="event-description">{summary}</p></Show>
               </header>
-              <div class="event-detail-facts">
+              <section class="event-detail-panel event-detail-facts">
+                <header class="event-facts-header">
+                  <h2>Event Details</h2>
+                  <Show when={closed}><p>Registration has ended</p></Show>
+                </header>
                 <section class="event-fact">
-                  <h2>Date and Time</h2>
+                  <header>
+                    <h3>Date and Time</h3>
+                    <Show when={!page.past}>
+                      <EventMenu label="Add to Calendar" links={calendarLinks(event)}/>
+                    </Show>
+                  </header>
                   <time datetime={event.start}>
                     <span>{day.format(date)}</span>
                     <Show when={!event.allDay}><span class="event-fact-time">{clock.format(date)}</span></Show>
@@ -86,51 +142,67 @@ export function EventDetails() {
                 </section>
                 <Show when={event.location}>
                   <section class="event-fact">
-                    <h2>Location</h2>
+                    <header>
+                      <h3>Location</h3>
+                      <Show when={physical}>
+                        <EventMenu label="Get Directions" links={directionLinks(event.location)}/>
+                      </Show>
+                    </header>
                     <p>{event.location}</p>
                   </section>
                 </Show>
-                <Show when={page.past || lumaUrl}>
-                  <section class="event-detail-panel event-registration">
-                    <h2>{page.past ? 'This Event Has Ended' : 'Registration'}</h2>
-                    <Show when={lumaUrl}>
-                      <a class="button" href={lumaUrl}>{lumaLabel} <Icon name="external-link"/></a>
-                    </Show>
+                <Show when={event.vendors?.length}>
+                  <section class="event-fact">
+                    <h3>Vendors</h3>
+                    <Organizations items={event.vendors!}/>
                   </section>
                 </Show>
-              </div>
-              <Show when={sample}>{example => <>
+              </section>
+              <Show when={event.agenda?.length}>
                 <section class="event-detail-panel">
                   <h2>Agenda</h2>
                   <ol class="event-agenda">
-                    <For each={example().agenda}>{([minutes, activity]) => {
+                    <For each={event.agenda}>{([minutes, activity, notes]) => {
                       const starts = new Date(date.getTime() + minutes * 60000);
-                      return <li><time datetime={starts.toISOString()}>{clock.format(starts)}</time><span>{activity}</span></li>;
+                      return <li>
+                        <time datetime={starts.toISOString()}>{clock.format(starts)}</time>
+                        <div>{activity}<Show when={notes}><p>{notes}</p></Show></div>
+                      </li>;
                     }}</For>
                   </ol>
                 </section>
-                <section class="event-recap">
-                  <h2>Event Recap</h2>
-                  <p>{example().recap}</p>
+              </Show>
+              <Show when={story}>
+                <section class="event-detail-panel event-recap">
+                  <h2>{page.past ? 'Event Recap' : 'Event Description'}</h2>
+                  <p>{story}</p>
                 </section>
-              </>}</Show>
+              </Show>
             </div>
             <div class="event-detail-media">
-              <Photo name={sample?.photo ?? eventPhoto(event.title)} class="event-detail-photo"
-                sizes="(min-width: 1184px) 420px, (min-width: 768px) 37vw, (min-width: 480px) 440px, 90vw" eager decorative/>
-              <Show when={sample}>{example =>
+              <Photo name={event.photo ?? eventPhoto(event.title)} class="event-detail-photo"
+                sizes="(min-width: 1064px) 400px, (min-width: 768px) 40vw, 100vw" eager decorative/>
+              <Show when={event.hosts?.length}>
                 <section class="event-detail-panel event-host">
                   <h2>Hosted By</h2>
-                  <p>{example().host}</p>
+                  <Organizations items={event.hosts!}/>
                 </section>
-              }</Show>
+              </Show>
+              <Show when={event.speakers?.length}>
+                <section class="event-detail-panel event-speakers">
+                  <h2>Speakers</h2>
+                  <ul>
+                    <For each={event.speakers}>{speaker => <li>
+                      <div class="speaker-portrait">
+                        <img src={speaker.portrait} alt="" width="52" height="52"
+                          style={{ "object-position": speaker.focus, "transform-origin": speaker.focus, scale: speaker.zoom }}/>
+                      </div>
+                      <div><h3>{speaker.name}</h3><p>{speaker.bio}</p></div>
+                    </li>}</For>
+                  </ul>
+                </section>
+              </Show>
             </div>
-            <Show when={sample}>{example =>
-              <section class="event-detail-panel event-partners">
-                <h2>Event Partners</h2>
-                <p>{example().partner} · Venue Partner</p>
-              </section>
-            }</Show>
           </article>;
         }}
       </Show>

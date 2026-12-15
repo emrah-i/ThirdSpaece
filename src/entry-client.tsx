@@ -4,7 +4,8 @@ import { pages, routeFor } from './shared/pages';
 import './styles.css';
 
 const root = document.getElementById('root')!;
-const path = document.getElementById('event-page-data') ? '/event-detail' : routeFor(location.pathname);
+const eventDetail = document.getElementById('event-page-data') || (import.meta.env.DEV && /^\/events\/[^/]+\/?$/.test(location.pathname));
+const path = eventDetail ? '/event-detail' : routeFor(location.pathname);
 const view = () => <App path={path} />;
 if (root.childElementCount) hydrate(view, root);
 else {

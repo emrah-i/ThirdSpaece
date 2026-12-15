@@ -1,16 +1,12 @@
 import { createEffect, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
-import { Gallery, Photo } from '../components/Media';
+import { Gallery } from '../components/Media';
 import { Icon } from '../components/Icon';
 import { Ribbon } from '../components/Ribbon';
 import { EventList } from '../components/EventList';
-import { Signup } from '../components/Forms';
-import { formats, questions } from '../content/community';
-
-const audiences = ['Creators', 'Founders', 'Students', 'Developers', 'Professionals', 'Designers', 'Freelancers', 'Neighbors'];
+import { audiences, highlights, questions } from '../content/community';
 
 function HeroTitle() {
   const [step, setStep] = createSignal(0);
-  const [paused, setPaused] = createSignal(false);
   const [reduced, setReduced] = createSignal(true);
   const current = () => step() % audiences.length;
 
@@ -26,37 +22,30 @@ function HeroTitle() {
   });
 
   createEffect(() => {
-    if (reduced() || paused()) return;
+    if (reduced()) return;
     const timer = window.setInterval(() => setStep(step => step + 1), 2400);
     onCleanup(() => window.clearInterval(timer));
   });
 
-  return <div class="hero-title-row">
-    <h1>
-      <span class="sr-only">Built for creators, founders, students, developers, professionals, designers, freelancers and neighbors</span>
-      <span class="hero-title" aria-hidden="true">
-        <span>Built for</span>
-        <span class="hero-audiences">
-          <For each={audiences}>{(audience, i) => <span classList={{
-            'hero-word-current': i() === current(),
-            'hero-word-enter': i() === current() && step() > 0,
-            'hero-word-exit': step() > 0 && i() === (step() - 1) % audiences.length,
-          }}>{audience}</span>}</For>
-        </span>
+  return <h1>
+    <span class="sr-only">Built for creators, founders, students, developers, professionals, designers, freelancers and neighbors</span>
+    <span class="hero-title" aria-hidden="true">
+      <span>Built for</span>
+      <span class="hero-audiences">
+        <For each={audiences}>{([audience], i) => <span classList={{
+          'hero-word-current': i() === current(),
+          'hero-word-enter': i() === current() && step() > 0,
+          'hero-word-exit': step() > 0 && i() === (step() - 1) % audiences.length,
+        }}>{audience}</span>}</For>
       </span>
-    </h1>
-    <button type="button" class="hero-motion" disabled={reduced()}
-      aria-label={paused() ? 'Resume Audience Rotation' : 'Pause Audience Rotation'}
-      onClick={() => setPaused(value => !value)}>
-      <Icon name={paused() ? 'play' : 'pause'}/>
-    </button>
-  </div>;
+    </span>
+  </h1>;
 }
 
 function Hero() {
   return <section class="hero atmosphere atmosphere-subtle">
     <div class="shell">
-      <p class="eyebrow">Make Plans. Meet People.</p>
+      <p class="eyebrow">Make Plans, Meet People</p>
       <HeroTitle/>
       <p class="lead">Coffee meetups, career nights, workshops and good company across DC, Maryland and Virginia.</p>
       <div class="actions">
@@ -68,59 +57,87 @@ function Hero() {
   </section>;
 }
 
-function Formats() {
-  return <section class="shell block-space community" data-reveal>
-    <h2>What We Do</h2>
-    <ul class="flex flex-wrap justify-center gap-3">
-      <For each={formats}>{([icon, name]) => <li><Icon name={icon}/>{name}</li>}</For>
-    </ul>
-  </section>;
+function SectionIntro(props: { eyebrow: string; title: string; highlight: string; lead: string }) {
+  return <header class="page-intro">
+    <p class="eyebrow">{props.eyebrow}</p>
+    <h2>{props.title} <span class="text-space-blue">{props.highlight}</span></h2>
+    <p class="lead">{props.lead}</p>
+  </header>;
 }
 
-const attendees = [
-  ['student', 'Students'], ['workshop', 'Creatives'], ['hackathon', 'Founders'],
-  ['networking', 'Professionals'], ['community', 'Neighbors'],
-] as const;
+function toggleAnswer(event: MouseEvent) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  event.preventDefault();
+  const summary = event.currentTarget as HTMLElement;
+  const details = summary.parentElement as HTMLDetailsElement;
+  const answer = summary.nextElementSibling!;
+  const closing = details.open && !details.classList.contains('closing');
+
+  // Native details hides its contents immediately, so defer closing until the animation ends.
+  details.open = true;
+  details.classList.toggle('closing', closing);
+  const running = answer.getAnimations()[0];
+  if (running) {
+    running.reverse();
+    return;
+  }
+  const animation = answer.animate({ gridTemplateRows: ['0fr', '1fr'] }, {
+    duration: Number(getComputedStyle(details).getPropertyValue('--action-ms')),
+    easing: 'ease-in-out',
+    direction: closing ? 'reverse' : 'normal',
+  });
+  animation.onfinish = () => {
+    if (details.classList.contains('closing')) {
+      details.open = false;
+      details.classList.remove('closing');
+    }
+  };
+}
 
 export default function Home() {
   return <>
     <Hero/>
     <section class="shell block-space" id="events">
-      <div class="section-heading">
-        <h2>Upcoming Events</h2>
-        <a class="text-link" href="/events"><span class="link-label">Full Calendar</span> <Icon name="arrow-right"/></a>
-      </div>
+      <SectionIntro eyebrow="On the Calendar" title="Upcoming" highlight="Events"
+        lead="Find your next coffee meetup, workshop or night out across DC, Maryland and Virginia."/>
       <EventList preview/>
+      <a class="text-link calendar-link" href="/events"><span class="link-label">Full Calendar</span> <Icon name="arrow-right"/></a>
     </section>
-    <Ribbon href="/#join" message="Get updates on DMV meetups and workshops"/>
-    <section class="shell block-space community" data-reveal>
-      <h2>Come as You Are</h2>
-      <p class="lead">New to the neighborhood or just looking for someone to share a coffee with? Come on your own or bring a friend.</p>
-      <ul class="flex flex-wrap justify-center gap-3">
-        <For each={attendees}>{([icon, name]) => <li><Icon name={icon}/>{name}</li>}</For>
+    <Ribbon href="/events" message="Discover meetups, workshops and events in the DMV"/>
+    <section class="shell block-space text-center" data-reveal>
+      <SectionIntro eyebrow="Our Community" title="Meet People" highlight="You Click With"
+        lead="From students finding their footing to founders building their next idea, there’s room for you here."/>
+      <ul class="audience-badges">
+        <For each={audiences}>{([name, icon]) => <li><Icon name={icon}/>{name}</li>}</For>
       </ul>
+      <p class="mt-6 text-balance">We draw on Islam’s tradition of hospitality and welcome people of all backgrounds.</p>
+      <a class="text-link mt-3" href="/about"><span class="link-label">Our Story</span> <Icon name="arrow-right"/></a>
     </section>
-    <Formats/>
-    <section class="shell split block-space border-t border-charcoal" data-reveal>
-      <Photo name="coffee-and-laughs" class="feature-photo"/>
-      <div>
-        <h2>Somewhere in Between</h2>
-        <p class="lead">Home is the first place. Work is the second. A third place is where you can wander in, strike up a conversation and start to feel like a regular.</p>
-        <a class="text-link mt-3" href="/about"><span class="link-label">Our Story</span> <Icon name="arrow-right"/></a>
-      </div>
+    <section class="shell block-space border-t border-charcoal" data-reveal>
+      <SectionIntro eyebrow="The Third Spæce Experience" title="Good Company," highlight="Great Conversations"
+        lead="Come on your own or bring a friend. Every gathering gives you something to do and someone to meet."/>
+      <ul class="highlights">
+        <For each={highlights}>{([icon, text]) => <li>
+          <Icon name={icon}/>
+          <span>{text}</span>
+        </li>}</For>
+      </ul>
     </section>
     <Ribbon href="/contact" message="Host or sponsor a community event in the DMV" downward/>
     <section class="shell faq block-space" id="faqs" data-reveal>
-      <h2>Frequently Asked Questions</h2>
+      <SectionIntro eyebrow="Before You Join Us" title="Frequently Asked" highlight="Questions"
+        lead="Everything you need to know before your first Third Spæce event."/>
       <div>
         <For each={questions}>{([question, answer], i) => <details>
-          <summary>{question}<Icon name="chevron"/></summary>
+          <summary onClick={toggleAnswer}>
+            {question}
+            <span class="faq-toggle"><Icon name="plus"/><Icon name="minus"/></span>
+          </summary>
           <div class="faq-answer"><div>
             <p>{answer} <Show when={i() === questions.length - 1}><a class="inline-link" href="/contact">Get in Touch</a></Show></p>
           </div></div>
         </details>}</For>
       </div>
     </section>
-    <Signup/>
   </>;
 }

@@ -3,51 +3,50 @@ import site from '../content/site.json';
 import { Photo } from '../components/Media';
 import { Icon } from '../components/Icon';
 import { EventList } from '../components/EventList';
-import { InquiryForm, Signup } from '../components/Forms';
+import { InquiryForm } from '../components/Forms';
 
 export function Events() {
-  return <>
-    <section class="inner atmosphere atmosphere-subtle">
-      <div class="shell">
-        <header class="page-intro">
-          <h1>Events in the DMV</h1>
-          <p class="lead">Find coffee meetups, workshops and more across DC, Maryland and Virginia.</p>
-        </header>
-        <EventList/>
-      </div>
-    </section>
-    <Signup/>
-  </>;
+  return <section class="inner atmosphere atmosphere-subtle">
+    <div class="shell">
+      <header class="page-intro">
+        <h1>Events in the DMV</h1>
+        <p class="lead">Find coffee meetups, workshops and more across DC, Maryland and Virginia.</p>
+      </header>
+      <EventList/>
+    </div>
+  </section>;
 }
 
 export function About() {
-  return <>
-    <section class="inner atmosphere">
-      <div class="shell mission">
-        <div class="snapshots snapshots-left">
-          <Photo name="coffee-meetup" sizes="250px" eager decorative/>
-          <Photo name="workshop" sizes="230px" decorative/>
-        </div>
-        <div class="mission-copy page-intro">
-          <header class="mission-title">
-            <p class="eyebrow">Our mission</p>
-            <h1>A Place to <span class="text-space-blue">Belong.</span></h1>
-          </header>
-          <div class="mission-story">
-            <p>Third Spæce brings people together in DC, Maryland and Virginia. We make room for the conversations and friendships that can start over a cup of coffee, at a workshop or around a shared table.</p>
-            <p>Home is your first place. Work or school is your second. A third place is somewhere you can show up, spend time with other people and start to feel like a regular.</p>
-            <p>Whether you’ve just moved here or have lived here for years, there’s a seat for you. Come on your own or bring a friend.</p>
-            <a href="/events" class="button">Explore Events <Icon name="arrow-right"/></a>
-          </div>
-        </div>
-        <div class="snapshots snapshots-right">
-          <Photo name="string-lights" sizes="250px" eager decorative/>
-          <Photo name="friends-at-the-table" sizes="230px" decorative/>
+  return <section class="inner atmosphere about-page">
+    <div class="shell mission">
+      <div class="snapshots snapshots-left">
+        <Photo name="coffee-meetup" sizes="250px" eager decorative/>
+        <Photo name="workshop" sizes="230px" decorative/>
+        <Photo name="laughing" sizes="250px" decorative/>
+      </div>
+      <div class="mission-copy page-intro">
+        <header class="mission-title">
+          <p class="eyebrow">Our mission</p>
+          <h1>A Place to <span class="text-space-blue">Belong</span></h1>
+          <p class="lead">Third Spæce brings people together across DC, Maryland and Virginia through shared experiences, meaningful conversations and good company.</p>
+        </header>
+        <div class="mission-story">
+          <p>Home is your first place. Work or school is your second. A third place is somewhere you can show up without an agenda, meet someone new and eventually become a familiar face.</p>
+          <p>We created Third Spæce because making friends as an adult shouldn’t feel so complicated. Sometimes all it takes is a shared table, a thoughtful conversation or something interesting to work on together.</p>
+          <p>From coffee meetups and career nights to workshops and hackathons, we create opportunities for people from different walks of life to connect, learn and grow together.</p>
+          <p>Inspired by Islam’s emphasis on hospitality and community, we welcome people of all backgrounds.</p>
+          <p>Whether you’ve just moved to the area or lived here your whole life, there’s a seat for you.</p>
+          <a href="/events" class="button">Explore Events <Icon name="arrow-right"/></a>
         </div>
       </div>
-    </section>
-    <Signup/>
-  </>;
+      <div class="snapshots snapshots-right">
+        <Photo name="string-lights" sizes="250px" eager decorative/>
+        <Photo name="friends-at-the-table" sizes="230px" decorative/>
+        <Photo name="networking-night" sizes="250px" decorative/>
+      </div>
+    </div>
+  </section>;
 }
 
 export function Contact() {
@@ -58,7 +57,7 @@ export function Contact() {
     <div class="shell inquiry-page">
       <header class="page-intro">
         <p class="eyebrow">Get in touch</p>
-        <h1>Say Hello.</h1>
+        <h1>Say Hello</h1>
         <p class="lead">Ask about an event, suggest a meetup or work with us on a gathering in the DMV.</p>
         <a href={'mailto:' + site.email} class="text-link mt-2"><span class="link-label">{site.email}</span> <Icon name="arrow-right"/></a>
       </header>
@@ -75,7 +74,7 @@ const privacy = [
   ['Your Choices', 'We keep correspondence as needed to handle inquiries. Subscription records and unsubscribe preferences are kept in Resend to manage delivery and respect your choices. Contact us to ask about, correct or delete information you have shared.'],
 ];
 const terms = [
-  ['Using the Site', 'Use this website to explore Third Spæce gatherings, sign up for announcements or get in touch. Please provide accurate information and use an email address you control. Do not use forms to send spam or disrupt the site.'],
+  ['Using the Site', 'Use this website to explore Third Spæce gatherings or get in touch. Please provide accurate information and use an email address you control. Do not use forms to send spam or disrupt the site.'],
   ['Attending an Event', 'Our calendar is a guide. Check the Luma listing for current dates, venue details, eligibility, prices and cancellation or refund terms. Registration, ticketing and payments take place on Luma under the terms shown there.'],
   ['Emails and Inquiries', 'Joining the email list does not reserve a seat. Sending us a proposal does not establish a partnership or confirm an event. We’ll contact you directly about any next steps.'],
   ['Our Community', 'Treat other attendees, hosts and venue staff with respect. Follow the event and venue rules and ask before photographing or sharing another person’s image.'],

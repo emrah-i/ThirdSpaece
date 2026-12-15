@@ -1,7 +1,6 @@
 import { For, createSignal, createEffect, onCleanup } from 'solid-js';
 import createEmblaCarousel from 'embla-carousel-solid';
 import { photos, type PhotoName } from '../content/community';
-import { Icon } from './Icon';
 
 export function Photo(props: { name: PhotoName; class?: string; sizes?: string; eager?: boolean; decorative?: boolean }) {
   const path = () => '/images/' + props.name;
@@ -14,38 +13,79 @@ export function Photo(props: { name: PhotoName; class?: string; sizes?: string; 
 
 const gallery = ['coffee-meetup', 'friends-at-the-table', 'laughing', 'career-chat', 'evening-courtyard', 'workshop', 'string-lights'] as const;
 export function Gallery() {
-  const [viewport, api] = createEmblaCarousel(() => ({ loop: true, align: 'center', dragFree: false }));
+  const [viewport, api] = createEmblaCarousel(() => ({ loop: true, align: 'center', dragFree: false, duration: 40 }));
   const [active, setActive] = createSignal(0);
+  const [hovered, setHovered] = createSignal(false);
+  const [focused, setFocused] = createSignal(false);
+  const [dragging, setDragging] = createSignal(false);
+  const [wheeling, setWheeling] = createSignal(false);
+  let wheelEnd: number | undefined;
+
   createEffect(() => {
     const slider = api();
     if (!slider) return;
+    const motion = matchMedia('(prefers-reduced-motion: reduce)');
+    const [reduced, setReduced] = createSignal(motion.matches);
+    const syncMotion = () => setReduced(motion.matches);
     const update = () => setActive(slider.selectedScrollSnap());
-    slider.on('select', update);
-    onCleanup(() => slider.off('select', update));
+    const startDrag = () => setDragging(true);
+    const endDrag = () => setDragging(false);
+    slider.on('select', update).on('pointerDown', startDrag).on('pointerUp', endDrag);
+    motion.addEventListener('change', syncMotion);
+    onCleanup(() => {
+      slider.off('select', update).off('pointerDown', startDrag).off('pointerUp', endDrag);
+      motion.removeEventListener('change', syncMotion);
+      window.clearTimeout(wheelEnd);
+    });
+
+    createEffect(() => {
+      if (reduced() || hovered() || focused() || dragging() || wheeling()) return;
+      const timer = window.setInterval(() => slider.scrollNext(), 3500);
+      onCleanup(() => window.clearInterval(timer));
+    });
   });
+
   function move(back: boolean) {
     const instant = matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (back) api()?.scrollPrev(instant);
     else api()?.scrollNext(instant);
   }
-  return <section class="gallery" style={{ "--photo-count": gallery.length }} aria-label="Community photos" aria-roledescription="carousel">
-    <div class="overflow-hidden" ref={viewport}>
+
+  function scrollPhotos(event: WheelEvent) {
+    if (event.ctrlKey || Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
+    event.preventDefault();
+    // Treat the momentum from one horizontal swipe as a single gesture.
+    if (!wheeling()) move(event.deltaX < 0);
+    setWheeling(true);
+    window.clearTimeout(wheelEnd);
+    wheelEnd = window.setTimeout(() => setWheeling(false), 180);
+  }
+
+  return <section class="gallery" style={{ "--photo-count": gallery.length }}
+    aria-label="Community photos" aria-roledescription="carousel" tabindex="0"
+    onPointerEnter={event => setHovered(event.pointerType === 'mouse')}
+    onPointerLeave={() => setHovered(false)}
+    onFocus={event => setFocused(event.currentTarget.matches(':focus-visible'))}
+    onBlur={() => setFocused(false)}
+    on:wheel={scrollPhotos}
+    onKeyDown={event => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      setFocused(true);
+      move(event.key === 'ArrowLeft');
+    }}>
+    <div class="gallery-viewport" ref={viewport}>
       <div class="photo-track flex items-center touch-pan-y">
         <For each={gallery}>{(name, i) => {
           const distance = () => Math.abs(active() - i());
           return <div class="slide" classList={{ current: !distance(), adjacent: distance() === 1 || distance() === gallery.length - 1 }}>
-            <Photo name={name} sizes="(max-width: 767px) 76vw, (max-width: 1000px) 40vw, 28vw" eager/>
+            <Photo name={name} sizes="(max-width: 767px) 84vw, 42vw" eager/>
           </div>;
         }}</For>
       </div>
     </div>
-    <div class="photo-controls">
-      <button class="round" aria-label="Previous photo" onClick={() => move(true)}><Icon name="arrow-left"/></button>
-      <div class="indicators" aria-hidden="true"><For each={gallery}>{(_, i) => <span classList={{active: active() === i()}}/>}</For></div>
-      <span class="sr-only" aria-live="polite" aria-atomic="true">
-        <span>{active() + 1} / {gallery.length}</span> {photos[gallery[active()]]}
-      </span>
-      <button class="round" aria-label="Next photo" onClick={() => move(false)}><Icon name="arrow-right"/></button>
-    </div>
+    <span class="sr-only" aria-live={focused() ? 'polite' : 'off'} aria-atomic="true">
+      {active() + 1} / {gallery.length} {photos[gallery[active()]]}
+    </span>
   </section>;
 }

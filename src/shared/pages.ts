@@ -1,5 +1,5 @@
 export const pages = {
-  '/': ['Third Spæce | Community events in DC, Maryland and Virginia', 'Find coffee meetups, workshops and networking events across DC, Maryland and Virginia. Meet new people and get updates from Third Spæce.'],
+  '/': ['Third Spæce | Community events in DC, Maryland and Virginia', 'Find coffee meetups, workshops and networking events across DC, Maryland and Virginia. Meet new people at a Third Spæce gathering.'],
   '/events': ['Events | Third Spæce', 'Explore coffee meetups, networking nights, workshops and more across the DMV. See upcoming dates and browse past events.'],
   '/event-detail': ['Event Details | Third Spæce', 'Find details for a Third Spæce gathering in the DMV.'],
   '/about': ['About Us | Third Spæce', 'Meet the community making room between home and work for good conversations and new friendships in the DMV.'],

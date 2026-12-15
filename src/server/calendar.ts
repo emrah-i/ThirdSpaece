@@ -1,8 +1,9 @@
+import { calendarFields } from '../shared/calendar';
 import ICAL from 'ical.js';
 import { defaultZone, type Feed, type Listing } from '../shared/events';
 import site from '../content/site.json';
 
-type TimedEvent = Listing & { end: number };
+type TimedEvent = Omit<Listing, 'end'> & { end: number };
 type ParsedEvent = Omit<TimedEvent, 'id'> & { sourceKey: string };
 
 function lumaLink(raw: string) {
@@ -91,9 +92,37 @@ export async function loadEvents(feedUrl: string, cache: Cache, includePast = fa
   const now = Date.now();
   const upcoming: Listing[] = [];
   const past: Listing[] = [];
-  for (const { end, ...event } of events) {
+  for (const { end, ...listing } of events) {
+    const event = { ...listing, end: new Date(end).toISOString() };
+    // Luma sometimes supplies a short introduction followed by several paragraphs.
+    const paragraphs = event.description?.trim().split(/\n\s*\n/);
+    if (end > now && paragraphs && paragraphs.length > 1) {
+      event.summary = paragraphs.shift();
+      event.description = paragraphs.join('\n\n');
+    }
     if (end > now) upcoming.push(event);
     else if (includePast) past.push(event);
   }
   return includePast ? { events: upcoming, pastEvents: past.reverse() } : { events: upcoming };
+}
+
+export function calendarFile(event: Listing) {
+  const { start, end, description, url } = calendarFields(event);
+  const date = (value: string) => event.allDay
+    ? ICAL.Time.fromDateString(value)
+    : ICAL.Time.fromJSDate(new Date(value), true);
+  const calendar = new ICAL.Component('vcalendar');
+  calendar.addPropertyWithValue('version', '2.0');
+  calendar.addPropertyWithValue('prodid', '-//Third Spaece//Events//EN');
+  const entry = new ICAL.Component('vevent');
+  calendar.addSubcomponent(entry);
+  entry.addPropertyWithValue('uid', event.id + '@thirdspaece.com');
+  entry.addPropertyWithValue('dtstamp', ICAL.Time.fromJSDate(new Date(), true));
+  entry.addPropertyWithValue('dtstart', date(start));
+  if (end !== start) entry.addPropertyWithValue('dtend', date(end));
+  entry.addPropertyWithValue('summary', event.title);
+  entry.addPropertyWithValue('location', event.location);
+  entry.addPropertyWithValue('description', description);
+  entry.addPropertyWithValue('url', url);
+  return calendar.toString() + '\r\n';
 }

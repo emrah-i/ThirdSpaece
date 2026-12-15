@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { parseCalendar, loadEvents } from '../src/server/calendar';
+import { calendarLinks } from '../src/shared/calendar';
+import { calendarFile, parseCalendar, loadEvents } from '../src/server/calendar';
 
 const calendar = (...rows: string[]) => [
   'BEGIN:VCALENDAR', 'VERSION:2.0', ...rows.map((r, i) => `BEGIN:VEVENT\nUID:${i}\nSUMMARY:Gathering ${i}\n${r}\nEND:VEVENT`),
@@ -46,7 +47,7 @@ it('caches successful feeds for 15 minutes and moves completed events into newes
   vi.useFakeTimers();
   vi.setSystemTime(now);
   const request = vi.fn().mockResolvedValue(new Response(calendar(
-    'DTSTART:20260131T230000Z\nDTEND:20260201T000500Z\nURL:https://luma.com/ongoing',
+    'DTSTART:20260131T230000Z\nDTEND:20260201T000500Z\nURL:https://luma.com/ongoing\nDESCRIPTION:An introduction.\\n\\nA longer story.',
     'DTSTART:20260115T190000Z\nURL:https://luma.com/old',
     'DTSTART:20260120T180000Z',
   )));
@@ -56,6 +57,9 @@ it('caches successful feeds for 15 minutes and moves completed events into newes
   const cache = { match, put } as unknown as Cache;
   const initial = await loadEvents(feed, cache);
   expect(initial.events).toHaveLength(1);
+  expect(initial.events[0]).toMatchObject({ summary: 'An introduction.', description: 'A longer story.' });
+  expect(initial.events[0].end).toBe('2026-02-01T00:05:00.000Z');
+  expect(calendarFile(initial.events[0])).toContain('DTEND:20260201T000500Z');
   expect(initial.events[0].id).toMatch(/^[a-f0-9]{32}$/);
   expect(initial.pastEvents).toBeUndefined();
   expect(put.mock.calls[0][1].headers.get('Cache-Control')).toContain('900');
@@ -74,4 +78,19 @@ it('rejects invalid or failed feeds without caching them', async () => {
   await expect(loadEvents(feed, cache as unknown as Cache)).rejects.toThrow();
   expect(cache.put).not.toHaveBeenCalled();
   expect(() => parseCalendar('<html>Error</html>')).toThrow();
+});
+
+it('keeps local all-day dates and exclusive ends across daylight saving changes', () => {
+  const event = {
+    id: 'spring', title: 'Art, music & coffee', location: 'DC', url: 'https://lu.ma/spring',
+    start: '2026-03-08T05:00:00.000Z', end: '2026-03-09T04:00:00.000Z', timeZone: 'America/New_York', allDay: true,
+  };
+  const [google, outlook] = calendarLinks(event).map(link => new URL(link.href, event.url).searchParams);
+  expect(google.get('dates')).toBe('20260308/20260309');
+  expect(outlook.get('startdt')).toBe('2026-03-08');
+  expect(outlook.get('allday')).toBe('true');
+  const file = calendarFile(event);
+  expect(file).toContain('DTSTART;VALUE=DATE:20260308');
+  expect(file).toContain('DTEND;VALUE=DATE:20260309');
+  expect(file).toContain('SUMMARY:Art\\, music & coffee');
 });

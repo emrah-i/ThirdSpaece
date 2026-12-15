@@ -9,5 +9,5 @@ export default defineConfig(({ mode, isSsrBuild }) => ({
     target: 'es2022',
     copyPublicDir: !isSsrBuild,
   },
-  server: { proxy: { '/api': 'http://127.0.0.1:8787' } },
+  server: { proxy: { '/api': process.env.THIRD_SPAECE_DEV_WORKER_URL ?? 'http://127.0.0.1:8787' } },
 }));

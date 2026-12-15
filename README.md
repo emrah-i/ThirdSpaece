@@ -29,7 +29,9 @@ npm run smoke:local
 ## Content and design
 
 - `src/content/site.json` contains the business email, canonical domain, verified social links (objects with `label` and `url`), public Luma calendar link and public Turnstile key. Leave unverified links empty.
-- `src/content/community.ts` holds photo descriptions, community formats and FAQs. `src/shared/pages.ts` defines public page metadata. Keep publication claims and contact information current.
+- `src/content/community.ts` holds photo descriptions, audiences, event highlights and FAQs. `src/shared/pages.ts` defines public page metadata. Keep publication claims and contact information current.
+- The Worker passes optional event summary, photo, hosts, vendors, speakers, agenda, recap and registration status through the shared `Listing` type. Upcoming events with a Luma link accept registration unless `registrationClosed` is true. The feed alone does not supply speaker or organization data. Missing sections stay hidden.
+- Local event previews use fictional profiles, portraits framed from community photos, and platform homepage links. The sample Luma buttons do not register anyone. Open `/events/sample-upcoming-1` for open registration, `/events/sample-upcoming-4` for closed registration, or `/events/sample-past-1` for a recap.
 - `public` contains website copies of the supplied assets. The SVG exports have duplicate XML attributes removed. The photos are responsive WebP files. The Amenti files require confirmation of web use before publishing. Inter Tight includes its OFL license.
 
 ## Production checklist

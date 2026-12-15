@@ -32,7 +32,7 @@ function Header(props: { path: Route }) {
     if (open() && e.key === 'Escape') { setOpen(false); toggle.focus(); }
   }}>
     <div class="shell header-row">
-      <a href="/" aria-label="Third Spæce home"><img class="wide-logo" src="/brand/wide.svg" alt="Third Spæce" width="168" height="28"/></a>
+      <a href="/" aria-label="Third Spæce home"><img class="wide-logo" src="/brand/wide.svg" alt="Third Spæce" width="184" height="31"/></a>
       <div class="contents">
         <button ref={toggle} class="menu-toggle" aria-controls="primary-nav" aria-expanded={open()}
           aria-label={open() ? 'Close menu' : 'Open menu'} onClick={() => { toggle.focus(); setOpen(!open()); }}>
@@ -41,7 +41,7 @@ function Header(props: { path: Route }) {
         <nav id="primary-nav" aria-label="Main" classList={{open: open()}}>
           <For each={nav}>{([href, label]) => <a href={href} onClick={() => setOpen(false)} aria-current={props.path === href ? 'page' : undefined}><span class="link-label">{label}</span></a>}</For>
         </nav>
-        <a class="button join-link" href="/#join" onClick={() => setOpen(false)}>Join Us <Icon name="arrow-right"/></a>
+        <a class="button join-link" href="/events" onClick={() => setOpen(false)}>Join Us <Icon name="arrow-right"/></a>
       </div>
     </div>
   </header>;
@@ -51,21 +51,16 @@ function Footer() {
   return <footer class="shell">
     <div class="footer-main">
       <a href="/" class="w-fit" aria-label="Third Spæce home"><img src="/brand/primary.svg" width="118" height="60" alt="Third Spæce"/></a>
-      <nav aria-label="Footer">
-        <For each={nav}>{([href, label]) => <a href={href}><span class="link-label">{label}</span></a>}</For>
+      <nav class="footer-socials" aria-label="Social Media">
+        <For each={socialLinks}>{social => <a href={socialProfiles.find(profile => profile.label === social.label)?.url || social.home}>
+          <Icon name={social.icon}/><span>{social.label}</span>
+        </a>}</For>
       </nav>
-      <a href={'mailto:' + site.email}><span class="link-label">{site.email}</span></a>
+      <a class="footer-email" href={'mailto:' + site.email}><span class="link-label">{site.email}</span></a>
     </div>
     <div class="footer-line text-silver">
       <span>© {new Date().getFullYear()} Third Spæce</span>
-      <nav class="footer-socials" aria-label="Social Media">
-        <For each={socialLinks}>{social => <a
-          href={socialProfiles.find(profile => profile.label === social.label)?.url || social.home}
-          aria-label={social.label}>
-          <Icon name={social.icon}/>
-        </a>}</For>
-      </nav>
-      <div class="footer-legal"><a href="/privacy"><span class="link-label">Privacy</span></a><a href="/terms"><span class="link-label">Terms</span></a></div>
+      <div class="footer-legal"><a href="/terms">Terms</a><a href="/privacy">Privacy</a></div>
     </div>
   </footer>;
 }

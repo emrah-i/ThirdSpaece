@@ -5,7 +5,7 @@ import { loadTurnstile } from './turnstile';
 import { Icon } from './Icon';
 
 const siteKey = import.meta.env.MODE === 'production' ? site.turnstileSiteKey : '';
-type Action = 'subscribe' | 'inquiries' | 'confirm';
+type Action = 'inquiries' | 'confirm';
 type ResponseData = { message?: string; accepted?: boolean; preview?: boolean; unsubscribed?: boolean };
 
 function RequestForm(props: { action: Action; label: string; children?: JSX.Element; confirmation?: string }) {
@@ -63,7 +63,7 @@ function RequestForm(props: { action: Action; label: string; children?: JSX.Elem
       });
       const result: ResponseData = await res.json();
       if (res.status === 410) {
-        setSuccess('This link has expired or is invalid. Please request a new confirmation email.');
+        setSuccess('This confirmation link has expired or is invalid.');
       } else if (!res.ok || !result.accepted) {
         setError(result.message || 'Something went wrong. Please try again.');
       } else if (result.preview) {
@@ -72,7 +72,6 @@ function RequestForm(props: { action: Action; label: string; children?: JSX.Elem
         setSuccess('This address was previously unsubscribed. Your preference is unchanged. Contact us if you’d like to rejoin.');
       } else {
         setSuccess({
-          subscribe: 'Check your inbox. Follow the link in our email within 24 hours to confirm your subscription.',
           inquiries: 'Thanks for getting in touch. We’ve sent you a receipt and will reply by email.',
           confirm: 'You’re on the list. We’ll send new event announcements to your inbox.',
         }[props.action]);
@@ -89,7 +88,7 @@ function RequestForm(props: { action: Action; label: string; children?: JSX.Elem
   return <form id={props.action === 'inquiries' ? 'contact-form' : undefined} method="post" onSubmit={submit} class={'form ' + props.action} aria-busy={busy()}>
     <Show when={!success()} fallback={
       <div role="status"><p>{success()}</p>
-        <Show when={props.action === 'confirm'}><a class="text-link mt-5" href="/#join"><span class="link-label">Back to Signup</span> <Icon name="arrow-right"/></a></Show>
+        <Show when={props.action === 'confirm'}><a class="text-link mt-5" href="/events"><span class="link-label">Browse Events</span> <Icon name="arrow-right"/></a></Show>
       </div>
     }>
       <input type="text" class="trap" name="website" tabindex="-1" aria-hidden="true" autocomplete="off"/>
@@ -109,16 +108,6 @@ function RequestForm(props: { action: Action; label: string; children?: JSX.Elem
 
 function EmailField() {
   return <label>Email Address<input type="email" placeholder="you@example.com" name="email" autocomplete="email" required maxlength="254"/></label>;
-}
-
-export function Signup() {
-  return <section class="shell signup block-space" id="join">
-    <div><h2>Join Us</h2><p class="lead">Get the next invite in your inbox.</p></div>
-    <div>
-      <RequestForm action="subscribe" label="Get Event Updates"><EmailField/></RequestForm>
-      <p class="fine mt-3">Confirm by email and unsubscribe anytime. <a class="inline-link" href="/privacy">Privacy policy</a></p>
-    </div>
-  </section>;
 }
 
 export function InquiryForm() {
@@ -156,7 +145,7 @@ export function Confirm() {
   return <section class="shell inner focused">
     <h1>Confirm Your Email</h1>
     <Show when={token() !== undefined}>
-      <Show keyed when={token()} fallback={<p class="lead">Open the link in your email or <a class="inline-link" href="/#join">request another invitation</a>.</p>}>
+      <Show keyed when={token()} fallback={<p class="lead">Open the confirmation link in your email or <a class="inline-link" href="/events">browse events</a>.</p>}>
         {value => <div class="mt-6">
           <RequestForm action="confirm" confirmation={value} label="Confirm Subscription">
             <p>Choose the button below to receive event announcements from Third Spæce.</p>

@@ -23,14 +23,14 @@ function EventCard(props: {
       <span>{localDate({ month: 'short' })}</span>{localDate({ day: 'numeric' })}
     </div>
     <Show when={props.poster}>
-      <Photo name={eventPhoto(event.title)} sizes="(min-width: 768px) 33vw, 90vw" decorative/>
+      <Photo name={event.photo ?? eventPhoto(event.title)} sizes="(min-width: 768px) 33vw, 90vw" decorative/>
     </Show>
     <div class="event-copy">
       <h3>{event.title}</h3>
       <EventInfo event={event} hideTime={props.past}/>
     </div>
     <div class="event-action">
-      <Show when={props.poster} fallback={<span class="row-action" aria-hidden="true">View</span>}>
+      <Show when={props.poster} fallback={<span class="row-action" aria-hidden="true">View <Icon name="arrow-right"/></span>}>
         <Show when={props.openSample} fallback={
           <a class="button w-full" aria-label={linkLabel} href={event.url || detailUrl}>
             View Details <Icon name={event.url ? 'external-link' : 'arrow-right'}/>
@@ -77,13 +77,12 @@ export function EventList(props: { preview?: boolean }) {
       <Show when={events()?.length} fallback={
         <div class="empty-calendar">
           <div>
-            <h3>{!feed() ? 'Checking the Calendar…' : feed()?.unavailable ? 'We Couldn’t Load the Calendar.' : 'New Dates Are on the Way.'}</h3>
-            <p>Join the email list to hear when the next gathering is announced.</p>
+            <h3>{!feed() ? 'Checking the Calendar…' : feed()?.unavailable ? 'We Couldn’t Load the Calendar' : 'New Dates Are on the Way'}</h3>
+            <Show when={feed()}>
+              <p>{feed()?.unavailable ? 'Please try again shortly.' : 'Check back soon for the next gathering.'}</p>
+            </Show>
           </div>
-          <div class="actions">
-            <Show when={site.calendarUrl}><a class="button" href={site.calendarUrl}>Open Luma</a></Show>
-            <a class="button" href={props.preview ? '#join' : '/#join'}>Get Event Updates</a>
-          </div>
+          <Show when={site.calendarUrl}><a class="button" href={site.calendarUrl}>Open Luma</a></Show>
         </div>
       }>
         <div class={props.preview ? 'cards' : 'calendar'}>
@@ -105,7 +104,6 @@ export function EventList(props: { preview?: boolean }) {
       <dialog class="sample-dialog" ref={sampleDialog} aria-labelledby="sample-event-title"
         onClose={() => { setSample(undefined); returnFocus?.focus(); }}>
         <Show when={sample()} keyed>{event => <>
-          <p class="eyebrow">{import.meta.env.MODE === 'local-preview' && 'Sample Event'}</p>
           <h2 id="sample-event-title">{event.title}</h2>
           <EventInfo event={event}/>
           <p class="mt-4">{import.meta.env.MODE === 'local-preview' && 'This example is for local preview only.'}</p>
