@@ -1,6 +1,5 @@
 export interface Env {
   ENVIRONMENT: 'staging' | 'production';
-  ASSETS: Fetcher;
   RATE_LIMITER?: RateLimit;
   EMAIL_FROM?: string;
   LEAD_EMAIL?: string;
@@ -8,5 +7,10 @@ export interface Env {
   RESEND_SEGMENT_ID?: string;
   TURNSTILE_SECRET_KEY?: string;
   CONFIRMATION_KEY?: string;
-  LUMA_ICAL_URL?: string;
+  SUPABASE_URL: string;
+  SUPABASE_PUBLISHABLE_KEY: string;
+}
+
+export interface WorkerEnv extends Env {
+  ASSETS: Fetcher;
 }

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import site from '../src/content/site.json' with { type: 'json' };
 import config from '../wrangler.json' with { type: 'json' };
 
@@ -12,7 +12,7 @@ if (process.env.THIRD_SPAECE_LAUNCH_VERIFIED !== '1') launch.push('Verify Amenti
 if (!prod.routes.some(r => 'https://' + r.pattern === site.url)) launch.push('Fix the canonical domain.');
 if (site.calendarUrl && !/^https:\/\/(luma\.com|lu\.ma)\//.test(site.calendarUrl)) launch.push('Use a public Luma calendar URL.');
 const home = readFileSync('dist/client/index.html', 'utf8');
-if (home.includes('noindex') || existsSync('dist/client/preview-events.json')) launch.push('Build production assets again.');
+if (home.includes('noindex')) launch.push('Build production assets again.');
 if (launch.length) {
   console.error(launch.join('\n'));
   process.exit(1);
@@ -20,8 +20,5 @@ if (launch.length) {
 const secrets = JSON.parse(execFileSync('wrangler', ['secret', 'list', '--env', 'production', '--format', 'json'], { encoding: 'utf8' }));
 const required = ['TURNSTILE_SECRET_KEY', 'RESEND_API_KEY', 'CONFIRMATION_KEY'];
 const names = secrets.map(s => s.name);
-if (site.calendarUrl || names.includes('LUMA_ICAL_URL')) {
-  required.push('LUMA_ICAL_URL');
-  if (!site.calendarUrl) throw new Error('Add the public Luma calendar link for the feed fallback.');
-}
+if (!prod.vars.SUPABASE_URL || !prod.vars.SUPABASE_PUBLISHABLE_KEY) throw new Error('Missing Supabase configuration.');
 for (const name of required) if (!names.includes(name)) throw new Error('Missing production secret ' + name);

@@ -9,7 +9,6 @@ type Speaker = {
   zoom?: number;
 };
 
-export const defaultZone = 'America/New_York';
 export type Listing = {
   id: string;
   title: string;
@@ -21,7 +20,9 @@ export type Listing = {
   allDay: boolean;
   description?: string;
   summary?: string;
-  photo?: PhotoName;
+  photo?: PhotoName | `/api/media/${string}`;
+  locationHidden?: boolean;
+  reminders?: number[];
   hosts?: Organization[];
   vendors?: Organization[];
   speakers?: Speaker[];
@@ -30,14 +31,14 @@ export type Listing = {
   recap?: string;
 };
 export type EventPageData =
-  | { status: 'ready'; event: Listing; past: boolean; sample: boolean }
+  | { status: 'ready'; event: Listing; past: boolean }
   | { status: 'missing' | 'unavailable' };
 
-export type Feed = { events: Listing[]; pastEvents?: Listing[]; preview?: boolean; unavailable?: boolean };
+export type Feed = { events: Listing[]; pastEvents?: Listing[]; unavailable?: boolean };
 
 export function eventPageFromFeed(feed: Feed, id: string): EventPageData {
   const upcoming = feed.events.find(event => event.id === id);
   const event = upcoming ?? feed.pastEvents?.find(item => item.id === id);
-  if (event) return { status: 'ready', event, past: !upcoming, sample: !!feed.preview };
+  if (event) return { status: 'ready', event, past: !upcoming };
   return { status: feed.unavailable ? 'unavailable' : 'missing' };
 }

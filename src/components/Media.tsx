@@ -2,12 +2,13 @@ import { For, createSignal, createEffect, onCleanup } from 'solid-js';
 import createEmblaCarousel from 'embla-carousel-solid';
 import { photos, type PhotoName } from '../content/community';
 
-export function Photo(props: { name: PhotoName; class?: string; sizes?: string; eager?: boolean; decorative?: boolean }) {
+export function Photo(props: { name: PhotoName | `/api/media/${string}`; class?: string; sizes?: string; eager?: boolean; decorative?: boolean }) {
+  const uploaded = () => props.name.startsWith('/api/media/');
   const path = () => '/images/' + props.name;
-  return <img class={props.class} src={path() + '-1200.webp'}
-    srcset={`${path()}-560.webp 560w, ${path()}-1200.webp 1200w`}
+  return <img class={props.class} src={uploaded() ? props.name : path() + '-1200.webp'}
+    srcset={uploaded() ? undefined : `${path()}-560.webp 560w, ${path()}-1200.webp 1200w`}
     sizes={props.sizes || '(min-width: 900px) 42vw, 90vw'}
-    alt={props.decorative ? '' : photos[props.name]} loading={props.eager ? 'eager' : 'lazy'}
+    alt={props.decorative ? '' : photos[props.name as PhotoName] ?? ''} loading={props.eager ? 'eager' : 'lazy'}
     decoding="async" width="1200" height="900" />;
 }
 
@@ -26,20 +27,24 @@ export function Gallery() {
     if (!slider) return;
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     const [reduced, setReduced] = createSignal(motion.matches);
+    const [hidden, setHidden] = createSignal(document.hidden);
+    const syncVisibility = () => setHidden(document.hidden);
     const syncMotion = () => setReduced(motion.matches);
     const update = () => setActive(slider.selectedScrollSnap());
     const startDrag = () => setDragging(true);
     const endDrag = () => setDragging(false);
     slider.on('select', update).on('pointerDown', startDrag).on('pointerUp', endDrag);
     motion.addEventListener('change', syncMotion);
+    document.addEventListener('visibilitychange', syncVisibility);
     onCleanup(() => {
       slider.off('select', update).off('pointerDown', startDrag).off('pointerUp', endDrag);
       motion.removeEventListener('change', syncMotion);
+      document.removeEventListener('visibilitychange', syncVisibility);
       window.clearTimeout(wheelEnd);
     });
 
     createEffect(() => {
-      if (reduced() || hovered() || focused() || dragging() || wheeling()) return;
+      if (hidden() || reduced() || hovered() || focused() || dragging() || wheeling()) return;
       const timer = window.setInterval(() => slider.scrollNext(), 3500);
       onCleanup(() => window.clearInterval(timer));
     });
@@ -78,8 +83,9 @@ export function Gallery() {
       <div class="photo-track flex items-center touch-pan-y">
         <For each={gallery}>{(name, i) => {
           const distance = () => Math.abs(active() - i());
-          return <div class="slide" classList={{ current: !distance(), adjacent: distance() === 1 || distance() === gallery.length - 1 }}>
-            <Photo name={name} sizes="(max-width: 767px) 84vw, 42vw" eager/>
+          const adjacent = () => distance() === 1 || distance() === gallery.length - 1;
+          return <div class="slide" classList={{ current: !distance(), adjacent: adjacent() }}>
+            <Photo name={name} sizes="(max-width: 767px) 84vw, 42vw" eager={!distance() || adjacent()}/>
           </div>;
         }}</For>
       </div>

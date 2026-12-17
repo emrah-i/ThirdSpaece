@@ -5,7 +5,7 @@ import { loadTurnstile } from './turnstile';
 import { Icon } from './Icon';
 
 const siteKey = import.meta.env.MODE === 'production' ? site.turnstileSiteKey : '';
-type Action = 'inquiries' | 'confirm';
+type Action = 'inquiries' | 'subscribe' | 'confirm';
 type ResponseData = { message?: string; accepted?: boolean; preview?: boolean; unsubscribed?: boolean };
 
 function RequestForm(props: { action: Action; label: string; children?: JSX.Element; confirmation?: string }) {
@@ -73,6 +73,7 @@ function RequestForm(props: { action: Action; label: string; children?: JSX.Elem
       } else {
         setSuccess({
           inquiries: 'Thanks for getting in touch. We’ve sent you a receipt and will reply by email.',
+          subscribe: 'Check your inbox for a link to confirm your subscription.',
           confirm: 'You’re on the list. We’ll send new event announcements to your inbox.',
         }[props.action]);
       }
@@ -110,6 +111,19 @@ function EmailField() {
   return <label>Email Address<input type="email" placeholder="you@example.com" name="email" autocomplete="email" required maxlength="254"/></label>;
 }
 
+export function Newsletter() {
+  return <section class="newsletter" aria-labelledby="newsletter-title">
+    <header class="page-intro">
+      <h2 id="newsletter-title">Stay Updated on <span class="text-space-blue">New Events</span></h2>
+      <p class="lead">Get an email when we announce our next coffee meetup, workshop, or community gathering.</p>
+    </header>
+    <RequestForm action="subscribe" label="Subscribe">
+      <input aria-label="Newsletter email address" type="email" name="email" placeholder="you@example.com"
+        autocomplete="email" required maxlength="254"/>
+    </RequestForm>
+  </section>;
+}
+
 export function InquiryForm() {
   return <RequestForm action="inquiries" label="Send Message">
     <label>Your Name<input name="name" placeholder="e.g. Avery Johnson" autocomplete="name" required maxlength="100"/></label>
@@ -143,15 +157,17 @@ export function Confirm() {
     onCleanup(() => window.removeEventListener('hashchange', readLink));
   });
   return <section class="shell inner focused">
-    <h1>Confirm Your Email</h1>
-    <Show when={token() !== undefined}>
-      <Show keyed when={token()} fallback={<p class="lead">Open the confirmation link in your email or <a class="inline-link" href="/events">browse events</a>.</p>}>
-        {value => <div class="mt-6">
-          <RequestForm action="confirm" confirmation={value} label="Confirm Subscription">
-            <p>Choose the button below to receive event announcements from Third Spæce.</p>
-          </RequestForm>
-        </div>}
+    <div class="title-glow">
+      <h1>Confirm Your Email</h1>
+      <Show when={token() !== undefined}>
+        <Show keyed when={token()} fallback={<p class="lead">Open the confirmation link in your email or <a class="inline-link" href="/events">browse events</a>.</p>}>
+          {value => <div class="mt-6">
+            <RequestForm action="confirm" confirmation={value} label="Confirm Subscription">
+              <p>Choose the button below to receive event announcements from Third Spæce.</p>
+            </RequestForm>
+          </div>}
+        </Show>
       </Show>
-    </Show>
+    </div>
   </section>;
 }

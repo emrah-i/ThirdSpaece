@@ -38,7 +38,7 @@ function Organizations(props: { items: Organization[] }) {
         <a href={company.socialUrl?.startsWith('https://') ? company.socialUrl : undefined}
           target="_blank" rel="noopener noreferrer">
           <Show when={company.logo} fallback={<span class="monogram" aria-hidden="true">{initials}</span>}>
-            <img src={company.logo} width="32" height="32" alt=""/>
+            <img src={company.logo} width="32" height="32" alt="" loading="lazy"/>
           </Show>
           <span>{company.name}</span>
         </a>
@@ -78,7 +78,7 @@ export function EventDetails() {
     const page = data();
     return page?.status === 'ready' ? page : undefined;
   };
-  return <section class="inner atmosphere atmosphere-subtle">
+  return <section class="inner">
     <div class="shell">
       <div class="event-actions">
         <a href="/events" class="text-link event-back"><Icon name="arrow-left"/><span class="link-label">Back to Events</span></a>
@@ -86,13 +86,13 @@ export function EventDetails() {
           const href = page.event.url || site.calendarUrl;
           return <Show when={!page.past && !page.event.registrationClosed && href}>
             <a class="button luma-action" href={href}>
-              {page.event.url ? 'Register on Luma' : 'Open Luma Calendar'} <Icon name="external-link"/>
+              {!page.event.url ? 'Open Luma Calendar' : /^https:\/\/(www\.)?(luma\.com|lu\.ma)\//.test(href) ? 'Register on Luma' : 'Register'} <Icon name="external-link"/>
             </a>
           </Show>;
         }}</Show>
       </div>
       <Show when={detail()} keyed fallback={
-        <div class="event-detail-state" role="status">
+        <div class="event-detail-state title-glow" role="status">
           <h1>{data()?.status === 'unavailable' ? 'Event Unavailable' : data() ? 'Event Not Found' : 'Event Details'}</h1>
           <Show when={data()?.status === 'unavailable'}>
             <p class="lead">The calendar is temporarily unavailable. Please try again shortly.</p>
@@ -107,7 +107,7 @@ export function EventDetails() {
           const event = page.event;
           const closed = page.past || event.registrationClosed;
           const summary = event.summary || event.description;
-          const story = page.past ? event.recap : event.summary && event.description;
+          const story = page.past && event.recap ? event.recap : event.summary && event.description;
           const date = new Date(event.start);
           const day = new Intl.DateTimeFormat('en-US', {
             weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: event.timeZone,
@@ -115,13 +115,13 @@ export function EventDetails() {
           const clock = new Intl.DateTimeFormat('en-US', {
             hour: 'numeric', minute: '2-digit', timeZone: event.timeZone, timeZoneName: 'short',
           });
-          const physical = event.location?.trim() && !/^(https?:|online\b|virtual\b|zoom\b|tbd\b|to be announced|location hidden)/i.test(event.location.trim());
+          const physical = !event.locationHidden && event.location?.trim() && !/^(https?:|online\b|virtual\b|zoom\b|tbd\b|to be announced|location hidden)/i.test(event.location.trim());
 
           return <article class="event-detail">
             <div class="event-detail-body">
-              <header class="event-detail-heading">
+              <header class="event-detail-heading title-glow">
                 <h1>{event.title}</h1>
-                <Show when={summary}><p class="event-description">{summary}</p></Show>
+                <Show when={summary}><p class="event-description" classList={{ 'event-summary': !!event.summary }}>{summary}</p></Show>
               </header>
               <section class="event-detail-panel event-detail-facts">
                 <header class="event-facts-header">
@@ -194,7 +194,7 @@ export function EventDetails() {
                   <ul>
                     <For each={event.speakers}>{speaker => <li>
                       <div class="speaker-portrait">
-                        <img src={speaker.portrait} alt="" width="52" height="52"
+                        <img src={speaker.portrait} alt="" width="52" height="52" loading="lazy"
                           style={{ "object-position": speaker.focus, "transform-origin": speaker.focus, scale: speaker.zoom }}/>
                       </div>
                       <div><h3>{speaker.name}</h3><p>{speaker.bio}</p></div>

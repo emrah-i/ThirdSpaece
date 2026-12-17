@@ -6,9 +6,9 @@ import { EventList } from '../components/EventList';
 import { InquiryForm } from '../components/Forms';
 
 export function Events() {
-  return <section class="inner atmosphere atmosphere-subtle">
+  return <section class="inner">
     <div class="shell">
-      <header class="page-intro">
+      <header class="page-intro title-glow">
         <h1>Events in the DMV</h1>
         <p class="lead">Find coffee meetups, workshops and more across DC, Maryland and Virginia.</p>
       </header>
@@ -18,32 +18,31 @@ export function Events() {
 }
 
 export function About() {
-  return <section class="inner atmosphere about-page">
-    <div class="shell mission">
-      <div class="snapshots snapshots-left">
-        <Photo name="coffee-meetup" sizes="250px" eager decorative/>
-        <Photo name="workshop" sizes="230px" decorative/>
-        <Photo name="laughing" sizes="250px" decorative/>
+  return <section class="shell inner about-page">
+    <div class="mission">
+      <div class="photo-strip">
+        <Photo name="coffee-meetup" sizes="210px" eager decorative/>
+        <Photo name="workshop" sizes="210px" decorative/>
+        <Photo name="laughing" sizes="210px" decorative/>
+        <Photo name="evening-courtyard" sizes="210px" decorative/>
       </div>
-      <div class="mission-copy page-intro">
-        <header class="mission-title">
-          <p class="eyebrow">Our mission</p>
-          <h1>A Place to <span class="text-space-blue">Belong</span></h1>
+      <div class="mission-story">
+        <header class="page-intro title-glow">
+          <h1>A Shared Space in an <span class="text-space-blue">Individual World</span></h1>
           <p class="lead">Third Spæce brings people together across DC, Maryland and Virginia through shared experiences, meaningful conversations and good company.</p>
         </header>
-        <div class="mission-story">
-          <p>Home is your first place. Work or school is your second. A third place is somewhere you can show up without an agenda, meet someone new and eventually become a familiar face.</p>
-          <p>We created Third Spæce because making friends as an adult shouldn’t feel so complicated. Sometimes all it takes is a shared table, a thoughtful conversation or something interesting to work on together.</p>
-          <p>From coffee meetups and career nights to workshops and hackathons, we create opportunities for people from different walks of life to connect, learn and grow together.</p>
-          <p>Inspired by Islam’s emphasis on hospitality and community, we welcome people of all backgrounds.</p>
-          <p>Whether you’ve just moved to the area or lived here your whole life, there’s a seat for you.</p>
-          <a href="/events" class="button">Explore Events <Icon name="arrow-right"/></a>
-        </div>
+        <p>Home is your first place. Work or school is your second. A third place is somewhere you can show up without an agenda, meet someone new and eventually become a familiar face.</p>
+        <p>We created Third Spæce because making friends as an adult shouldn’t feel so complicated. Sometimes all it takes is a shared table, a thoughtful conversation or something interesting to work on together.</p>
+        <p>From coffee meetups and career nights to workshops and hackathons, we create opportunities for people from different walks of life to connect, learn and grow together.</p>
+        <p>Inspired by Islam’s emphasis on hospitality and community, we welcome people of all backgrounds.</p>
+        <p>Whether you’ve just moved to the area or lived here your whole life, there’s a seat for you.</p>
+        <a href="/events" class="button">Explore Events <Icon name="arrow-right"/></a>
       </div>
-      <div class="snapshots snapshots-right">
-        <Photo name="string-lights" sizes="250px" eager decorative/>
-        <Photo name="friends-at-the-table" sizes="230px" decorative/>
-        <Photo name="networking-night" sizes="250px" decorative/>
+      <div class="photo-strip">
+        <Photo name="string-lights" sizes="210px" eager decorative/>
+        <Photo name="friends-at-the-table" sizes="210px" decorative/>
+        <Photo name="networking-night" sizes="210px" decorative/>
+        <Photo name="fireside-chat" sizes="210px" decorative/>
       </div>
     </div>
   </section>;
@@ -53,10 +52,9 @@ export function Contact() {
   onMount(() => {
     if (location.hash === '#inquiry') history.replaceState(history.state, '', location.pathname + location.search);
   });
-  return <section class="inner atmosphere">
+  return <section class="inner">
     <div class="shell inquiry-page">
-      <header class="page-intro">
-        <p class="eyebrow">Get in touch</p>
+      <header class="page-intro title-glow">
         <h1>Say Hello</h1>
         <p class="lead">Ask about an event, suggest a meetup or work with us on a gathering in the DMV.</p>
         <a href={'mailto:' + site.email} class="text-link mt-2"><span class="link-label">{site.email}</span> <Icon name="arrow-right"/></a>
@@ -81,7 +79,7 @@ const terms = [
 ];
 export function Policies(props: {privacy?: boolean}) {
   return <article class="shell inner policy">
-    <h1>{props.privacy ? 'Privacy Policy' : 'Terms of Use'}</h1>
+    <h1 class="title-glow">{props.privacy ? 'Privacy Policy' : 'Terms of Use'}</h1>
     <For each={props.privacy ? privacy : terms}>{([title, text]) => <section class="mt-6">
       <h2>{title}</h2><p class="mt-2">{text}</p>
     </section>}</For>
@@ -91,9 +89,11 @@ export function Policies(props: {privacy?: boolean}) {
 
 export function Missing() {
   return <section class="shell inner focused">
-    <p class="eyebrow">404</p>
-    <h1>Lost in Spæce?</h1>
-    <p class="lead">We couldn’t find that page. There’s still a seat for you.</p>
+    <header class="title-glow">
+      <p class="eyebrow">404</p>
+      <h1>Lost in Spæce?</h1>
+      <p class="lead">We couldn’t find that page. There’s still a seat for you.</p>
+    </header>
     <div class="actions mt-6"><a class="button" href="/">Back Home</a><a class="button" href="/events">See Events</a></div>
   </section>;
 }

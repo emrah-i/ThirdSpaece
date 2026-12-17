@@ -8,12 +8,7 @@ import { Icon } from './components/Icon';
 import { EventDetails } from './components/EventDetails';
 
 const nav = [['/events', 'Events'], ['/about', 'About'], ['/contact', 'Contact']] as const;
-const socialProfiles: { url: string; label: string }[] = site.socials;
-const socialLinks = [
-  { icon: 'instagram', label: 'Instagram', home: 'https://www.instagram.com/' },
-  { icon: 'tiktok', label: 'TikTok', home: 'https://www.tiktok.com/' },
-  { icon: 'linkedin', label: 'LinkedIn', home: 'https://www.linkedin.com/' },
-] as const;
+const socialIcons = Object.keys(site.socials) as (keyof typeof site.socials)[];
 
 function Header(props: { path: Route }) {
   const [open, setOpen] = createSignal(false);
@@ -50,11 +45,14 @@ function Header(props: { path: Route }) {
 function Footer() {
   return <footer class="shell">
     <div class="footer-main">
-      <a href="/" class="w-fit" aria-label="Third Spæce home"><img src="/brand/primary.svg" width="118" height="60" alt="Third Spæce"/></a>
+      <a href="/" class="w-fit" aria-label="Third Spæce home"><img src="/brand/primary.svg" width="118" height="60" alt="Third Spæce" loading="lazy"/></a>
       <nav class="footer-socials" aria-label="Social Media">
-        <For each={socialLinks}>{social => <a href={socialProfiles.find(profile => profile.label === social.label)?.url || social.home}>
-          <Icon name={social.icon}/><span>{social.label}</span>
-        </a>}</For>
+        <For each={socialIcons}>{icon => {
+          const social = site.socials[icon];
+          return <a href={social.url} aria-label={social.label + ' ' + social.handle}>
+            <Icon name={icon}/><span>{social.handle}</span>
+          </a>;
+        }}</For>
       </nav>
       <a class="footer-email" href={'mailto:' + site.email}><span class="link-label">{site.email}</span></a>
     </div>
@@ -83,7 +81,9 @@ export default function App(props: { path: Route }) {
   return <div class="site">
     <a class="skip" href="#main">Skip to content</a>
     <Header path={props.path}/>
-    <main id="main" tabindex="-1"><Page path={props.path}/></main>
+    <main id="main" tabindex="-1" class="atmosphere" classList={{
+      'full-grain': ['/', '/events', '/event-detail', '/about', '/contact'].includes(props.path),
+    }}><Page path={props.path}/></main>
     <Footer/>
   </div>;
 }

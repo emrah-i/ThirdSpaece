@@ -12,7 +12,10 @@ export default defineConfig({
   metadata: { viteURL },
   use: { baseURL, reducedMotion: 'reduce', trace: 'retain-on-failure', screenshot: 'only-on-failure' },
   webServer: [{
-    command: `npm run build:preview && npm run dev:worker -- --ip 127.0.0.1 --port ${port} --inspector-port 0 --show-interactive-dev-session=false --env-file /dev/null --persist-to .wrangler/browser-tests`,
+    command: 'node tests/events-api.mjs',
+    url: 'http://127.0.0.1:18791/rest/v1/events',
+  }, {
+    command: `npm run build:preview && npm run dev:worker -- --ip 127.0.0.1 --port ${port} --inspector-port 0 --show-interactive-dev-session=false --env-file /dev/null --var SUPABASE_URL:http://127.0.0.1:18791 --var SUPABASE_PUBLISHABLE_KEY:test --persist-to .wrangler/browser-tests`,
     url: baseURL + '/api/health',
     timeout: 120000,
     env: { CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false', CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false' },

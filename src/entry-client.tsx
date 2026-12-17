@@ -1,3 +1,4 @@
+import { isAdminPath } from './shared/adminRoutes';
 import { hydrate, render } from 'solid-js/web';
 import App from './App';
 import { pages, routeFor } from './shared/pages';
@@ -7,7 +8,10 @@ const root = document.getElementById('root')!;
 const eventDetail = document.getElementById('event-page-data') || (import.meta.env.DEV && /^\/events\/[^/]+\/?$/.test(location.pathname));
 const path = eventDetail ? '/event-detail' : routeFor(location.pathname);
 const view = () => <App path={path} />;
-if (root.childElementCount) hydrate(view, root);
+if (isAdminPath(location.pathname)) {
+  document.title = 'Admin | Third Spæce';
+  void import('./admin/Admin').then(({ default: Admin }) => render(() => <Admin/>, root));
+} else if (root.childElementCount) hydrate(view, root);
 else {
   document.title = pages[path][0];
   render(view, root);

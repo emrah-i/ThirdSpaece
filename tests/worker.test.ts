@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import app from '../src/server';
+import { createApi } from '../src/server/api';
 import { issueToken, readToken } from '../src/server/confirm';
 import { joinSegment } from '../src/server/resend';
 import type { Env } from '../src/server/env';
@@ -8,16 +8,17 @@ import site from '../src/content/site.json';
 const key = btoa('a'.repeat(32));
 const email = 'test+event@example.com';
 const env = {
-  ENVIRONMENT: 'production', RATE_LIMITER: { limit: vi.fn() },
+  ENVIRONMENT: 'production', SUPABASE_URL: 'https://test.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'public', RATE_LIMITER: { limit: vi.fn() },
   TURNSTILE_SECRET_KEY: 'test-only', RESEND_API_KEY: 'test-only', RESEND_SEGMENT_ID: 'events-id', CONFIRMATION_KEY: key,
   LEAD_EMAIL: 'team@example.com', EMAIL_FROM: 'sender@example.com',
 } as unknown as Env;
 const fetchMock = vi.fn();
-const send = (path: string, input: unknown, config = env, headers = {}) => app.request(site.url + '/api/' + path, {
+const send = (path: string, input: unknown, config = env, headers = {}) => createApi(config).inject({
+  url: '/api/' + path,
   method: 'POST',
   headers: { Origin: site.url, 'Content-Type': 'application/json', ...headers },
-  body: JSON.stringify({ token: 'valid', ...input as object }),
-}, config);
+  payload: JSON.stringify({ token: 'valid', ...input as object }),
+});
 const verify = (action: string) => fetchMock.mockResolvedValueOnce(Response.json({ success: true, hostname: 'thirdspaece.com', action }));
 const message = { name: 'Taylor', email, organization: 'Example', topic: 'host', message: 'Can I host?', key: crypto.randomUUID() };
 
@@ -49,7 +50,7 @@ it('uses authenticated encryption with a fresh IV, rejects tampering and expires
 it('only sends a confirmation before explicit opt-in and only creates the contact after it', async () => {
   verify('subscribe');
   fetchMock.mockResolvedValueOnce(Response.json({id:'mail'}));
-  expect((await send('subscribe',{email})).status).toBe(202);
+  expect((await send('subscribe',{email})).statusCode).toBe(202);
   expect(fetchMock).toHaveBeenCalledTimes(2);
   const [path, request] = fetchMock.mock.calls[1];
   expect(path).toBe('https://api.resend.com/emails');
@@ -60,7 +61,7 @@ it('only sends a confirmation before explicit opt-in and only creates the contac
   verify('confirm');
   fetchMock.mockResolvedValueOnce(new Response(null, {status:404})).mockResolvedValueOnce(Response.json({id:'person'}));
   const result = await send('subscribe/confirm', {confirmation});
-  expect(result.status).toBe(200);
+  expect(result.statusCode).toBe(200);
   expect(await result.json()).toEqual({accepted:true, unsubscribed:false});
   expect(JSON.parse(fetchMock.mock.calls[4][1].body)).toEqual({email, segments:[{id:'events-id'}]});
 });
@@ -80,11 +81,11 @@ it('respects unsubscribes and duplicate signups without rewriting subscription p
 });
 
 it('rejects an expired confirmation without calling Resend', async () => {
-  vi.useFakeTimers();
+  vi.useFakeTimers({ toFake: ['Date'] });
   const confirmation = await issueToken(email,key);
   vi.advanceTimersByTime(86400001);
   verify('confirm');
-  expect((await send('subscribe/confirm',{confirmation})).status).toBe(410);
+  expect((await send('subscribe/confirm',{confirmation})).statusCode).toBe(410);
   expect(fetchMock).toHaveBeenCalledOnce();
 });
 
@@ -92,11 +93,11 @@ it('sends the team and the visitor separate messages and reuses the same key aft
   const log = vi.spyOn(console,'error').mockImplementation(() => {});
   verify('inquiries');
   fetchMock.mockRejectedValueOnce(new Error(email));
-  expect((await send('inquiries',message)).status).toBe(503);
+  expect((await send('inquiries',message)).statusCode).toBe(503);
   expect(JSON.stringify(log.mock.calls)).not.toContain(email);
   verify('inquiries');
   fetchMock.mockResolvedValueOnce(Response.json({data:[{id:'a'},{id:'b'}]}));
-  expect((await send('inquiries',message)).status).toBe(202);
+  expect((await send('inquiries',message)).statusCode).toBe(202);
   const [,first] = fetchMock.mock.calls[1];
   const [endpoint,retry] = fetchMock.mock.calls[3];
   expect(endpoint).toBe('https://api.resend.com/emails/batch');
@@ -114,48 +115,58 @@ it('rejects failed provider responses without claiming success', async () => {
   vi.spyOn(console,'error').mockImplementation(() => {});
   verify('subscribe');
   fetchMock.mockResolvedValueOnce(new Response(null,{status:429}));
-  expect((await send('subscribe',{email})).status).toBe(503);
+  expect((await send('subscribe',{email})).statusCode).toBe(503);
   verify('inquiries');
   fetchMock.mockResolvedValueOnce(Response.json({data:[{id:'a'}]}));
-  expect((await send('inquiries',message)).status).toBe(503);
+  expect((await send('inquiries',message)).statusCode).toBe(503);
 });
 it('rejects cross-origin, oversized, missing configuration, malformed and bot submissions', async () => {
-  expect((await send('subscribe',{email},env,{Origin:'https://example.org'})).status).toBe(403);
-  expect((await send('subscribe',{email},env,{'Content-Type':'text/plain'})).status).toBe(415);
-  expect((await send('subscribe',{email:'a'.repeat(17000)})).status).toBe(413);
-  expect((await send('subscribe',{email},{...env, RESEND_API_KEY:undefined})).status).toBe(503);
-  expect((await send('subscribe',{email,token:''})).status).toBe(403);
-  expect((await send('subscribe',{email,website:'spam'})).status).toBe(202);
+  expect((await send('subscribe',{email},env,{Origin:'https://example.org'})).statusCode).toBe(403);
+  expect((await send('subscribe',{email},env,{'Content-Type':'text/plain'})).statusCode).toBe(415);
+  expect((await send('subscribe',{email:'a'.repeat(17000)})).statusCode).toBe(413);
+  expect((await send('subscribe',{email},{...env, RESEND_API_KEY:undefined})).statusCode).toBe(503);
+  expect((await send('subscribe',{email,token:''})).statusCode).toBe(403);
+  expect((await send('subscribe',{email,website:'spam'})).statusCode).toBe(202);
   expect(fetchMock).not.toHaveBeenCalled();
   verify('inquiries');
-  expect((await send('subscribe',{email})).status).toBe(403);
+  expect((await send('subscribe',{email})).statusCode).toBe(403);
   verify('subscribe');
-  expect((await send('subscribe',{email:'invalid'})).status).toBe(400);
+  expect((await send('subscribe',{email:'invalid'})).statusCode).toBe(400);
   verify('inquiries');
-  expect((await send('inquiries',{...message,topic:'invalid'})).status).toBe(400);
+  expect((await send('inquiries',{...message,topic:'invalid'})).statusCode).toBe(400);
   expect(fetchMock).toHaveBeenCalledTimes(3);
 });
 it('rate limits requests before any external call', async () => {
   vi.mocked(env.RATE_LIMITER!.limit).mockResolvedValueOnce({success:false});
   const result = await send('subscribe',{email});
-  expect(result.status).toBe(429);
-  expect(result.headers.get('Retry-After')).toBe('60');
+  expect(result.statusCode).toBe(429);
+  expect(result.headers['retry-after']).toBe('60');
   expect(fetchMock).not.toHaveBeenCalled();
 });
-it('redirects www to the canonical site and serves a real empty state before launch', async () => {
-  const response = await app.request('https://www.thirdspaece.com/events?q=1', {}, env);
-  expect(response.status).toBe(308);
-  expect(response.headers.get('Location')).toBe(site.url+'/events?q=1');
-  const empty = await app.request(site.url+'/api/events',{},env);
-  expect(await empty.json()).toEqual({events:[]});
-  const archive = await app.request(site.url+'/api/events?include=past',{},env);
-  expect(await archive.json()).toEqual({events:[], pastEvents:[]});
-  expect(fetchMock).not.toHaveBeenCalled();
+it('loads Supabase pages in order and moves finished events into newest-first history', async () => {
+  const app = createApi(env);
+  const row = (id: string, end: string) => ({ id, start: '2020-01-01', end });
+  fetchMock.mockResolvedValueOnce(Response.json([row('old', '2021-01-01'), row('recent', '2022-01-01')], {
+    headers: { 'content-range': '0-1/3' },
+  })).mockResolvedValueOnce(Response.json([row('next', '2099-01-01')]));
+  const result = await app.inject('/api/events?include=past');
+  expect(result.json()).toMatchObject({ events: [{ id: 'next' }], pastEvents: [{ id: 'recent' }, { id: 'old' }] });
+  expect(fetchMock.mock.calls[0][0].searchParams.get('order')).toBe('start.asc,id.asc');
+  expect(fetchMock.mock.calls[1][0].searchParams.get('offset')).toBe('2');
+});
+
+it('distinguishes empty listings from a Supabase outage', async () => {
+  const app = createApi(env);
+  fetchMock.mockResolvedValueOnce(Response.json([])).mockResolvedValueOnce(new Response(null, { status: 500 }));
+  expect((await app.inject('/api/events')).json()).toEqual({ events: [] });
+  const failed = await app.inject('/api/events?include=past');
+  expect(failed.statusCode).toBe(503);
+  expect(failed.json()).toEqual({ events: [], pastEvents: [], unavailable: true });
 });
 
 it('rejects Turnstile responses from a different host and fails closed without credentials', async () => {
   fetchMock.mockResolvedValueOnce(Response.json({success:true, hostname:'invalid.example', action:'subscribe'}));
-  expect((await send('subscribe',{email})).status).toBe(403);
-  expect((await send('subscribe',{email},{...env, TURNSTILE_SECRET_KEY:undefined})).status).toBe(503);
+  expect((await send('subscribe',{email})).statusCode).toBe(403);
+  expect((await send('subscribe',{email},{...env, TURNSTILE_SECRET_KEY:undefined})).statusCode).toBe(503);
   expect(fetchMock).toHaveBeenCalledOnce();
 });

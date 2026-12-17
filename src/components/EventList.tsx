@@ -10,7 +10,6 @@ function EventCard(props: {
   event: Listing;
   poster?: boolean;
   past?: boolean;
-  openSample?: (event: Listing, trigger: HTMLButtonElement) => void;
 }) {
   const event = props.event;
   const date = new Date(event.start);
@@ -31,16 +30,9 @@ function EventCard(props: {
     </div>
     <div class="event-action">
       <Show when={props.poster} fallback={<span class="row-action" aria-hidden="true">View <Icon name="arrow-right"/></span>}>
-        <Show when={props.openSample} fallback={
-          <a class="button w-full" aria-label={linkLabel} href={event.url || detailUrl}>
-            View Details <Icon name={event.url ? 'external-link' : 'arrow-right'}/>
-          </a>
-        }>
-          {open => <button type="button" class="button w-full" aria-label={linkLabel}
-            aria-haspopup="dialog" onClick={e => open()(event, e.currentTarget)}>
-            View Details <Icon name="arrow-right"/>
-          </button>}
-        </Show>
+        <a class="button w-full" aria-label={linkLabel} href={detailUrl}>
+          View Details <Icon name="arrow-right"/>
+        </a>
       </Show>
     </div>
   </Dynamic>;
@@ -48,15 +40,6 @@ function EventCard(props: {
 
 export function EventList(props: { preview?: boolean }) {
   const [feed, setFeed] = createSignal<Feed>();
-  const [sample, setSample] = createSignal<Listing>();
-  let sampleDialog!: HTMLDialogElement;
-  let returnFocus: HTMLButtonElement | undefined;
-
-  function openSample(event: Listing, trigger: HTMLButtonElement) {
-    returnFocus = trigger;
-    setSample(event);
-    sampleDialog.showModal();
-  }
 
   onMount(async () => {
     try {
@@ -64,30 +47,51 @@ export function EventList(props: { preview?: boolean }) {
       if (!res.ok) throw new Error();
       const data: Feed = await res.json();
       if (!Array.isArray(data.events)) throw new Error();
+      // Keep a visible FAQ deep link in place when the posters expand above it.
+      const faq = props.preview && location.hash === '#faqs' && document.getElementById('faqs');
+      const top = faq && faq.getBoundingClientRect().top;
       setFeed(data);
+      if (faq && typeof top === 'number' && top >= 0 && top < innerHeight) {
+        window.scrollBy({ top: faq.getBoundingClientRect().top - top, behavior: 'instant' });
+      }
     } catch { setFeed({ events: [], unavailable: true }); }
   });
   const events = () => feed()?.events.slice(0, props.preview ? 3 : undefined);
   const past = () => props.preview ? [] : feed()?.pastEvents ?? [];
-  const samplePreview = () => import.meta.env.MODE === 'local-preview' && props.preview && feed()?.preview;
 
   return <div aria-busy={!feed()}>
     <div aria-live="polite">
       <Show when={!props.preview}><h2 class="mb-4">Upcoming Events</h2></Show>
       <Show when={events()?.length} fallback={
-        <div class="empty-calendar">
-          <div>
-            <h3>{!feed() ? 'Checking the Calendar…' : feed()?.unavailable ? 'We Couldn’t Load the Calendar' : 'New Dates Are on the Way'}</h3>
-            <Show when={feed()}>
-              <p>{feed()?.unavailable ? 'Please try again shortly.' : 'Check back soon for the next gathering.'}</p>
-            </Show>
+        <Show when={props.preview || feed()} fallback={
+          <>
+            <span class="sr-only">Checking the Calendar…</span>
+            <div class="calendar calendar-skeleton" aria-hidden="true">
+              <For each={[1, 2, 3, 4]}>{() => <div class="event-card">
+                <span class="date-badge"/>
+                <div class="event-copy"><span/><span/><span/></div>
+                <span/>
+              </div>}</For>
+            </div>
+          </>
+        }>
+          <div class="empty-calendar">
+            <div>
+              <h3>{!feed() ? 'Checking the Calendar…' : feed()?.unavailable ? 'We Couldn’t Load the Calendar' : 'There are no upcoming events.'}</h3>
+              <Show when={feed()}>
+                <p>{feed()?.unavailable ? 'Please try again shortly.' : 'Check back soon for the next gathering.'}</p>
+              </Show>
+            </div>
+            <Show when={site.calendarUrl}><a class="button" href={site.calendarUrl}>Open Luma</a></Show>
           </div>
-          <Show when={site.calendarUrl}><a class="button" href={site.calendarUrl}>Open Luma</a></Show>
-        </div>
+        </Show>
       }>
         <div class={props.preview ? 'cards' : 'calendar'}>
           <For each={events()}>{event =>
-            <EventCard event={event} poster={props.preview} openSample={samplePreview() ? openSample : undefined}/>
+            <EventCard event={event} poster={props.preview}/>
+          }</For>
+          <For each={props.preview ? [1, 2, 3].slice(events()?.length) : []}>{() =>
+            <div class="event-card coming-soon"><h3>Coming Soon</h3></div>
           }</For>
         </div>
       </Show>
@@ -100,17 +104,6 @@ export function EventList(props: { preview?: boolean }) {
         </div>
       </section>
     </Show>
-    {import.meta.env.MODE === 'local-preview' && <Show when={samplePreview()}>
-      <dialog class="sample-dialog" ref={sampleDialog} aria-labelledby="sample-event-title"
-        onClose={() => { setSample(undefined); returnFocus?.focus(); }}>
-        <Show when={sample()} keyed>{event => <>
-          <h2 id="sample-event-title">{event.title}</h2>
-          <EventInfo event={event}/>
-          <p class="mt-4">{import.meta.env.MODE === 'local-preview' && 'This example is for local preview only.'}</p>
-        </>}</Show>
-        <form method="dialog" class="mt-5"><button class="button" autofocus>Close</button></form>
-      </dialog>
-    </Show>}
     <noscript>Enable JavaScript for the live calendar. <Show when={site.calendarUrl}><a href={site.calendarUrl}>View Events on Luma.</a></Show></noscript>
   </div>;
 }

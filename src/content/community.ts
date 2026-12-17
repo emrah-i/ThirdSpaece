@@ -15,25 +15,41 @@ export const photos = {
 
 export type PhotoName = keyof typeof photos;
 
-export const audiences = [
-  ['Creators', 'camera'],
-  ['Founders', 'rocket'],
-  ['Students', 'graduation'],
-  ['Developers', 'code'],
-  ['Professionals', 'briefcase'],
-  ['Designers', 'palette'],
-  ['Freelancers', 'pen'],
-  ['Neighbors', 'house'],
+export const heroTitles = ['Students', 'Creators', 'Founders', 'Entrepreneurs', 'Professionals', 'Newcomers', 'Everyone'];
+
+export const values = [
+  ['Faith', 'moon'],
+  ['Community', 'people'],
+  ['Authenticity', 'heart'],
+  ['Connection', 'link'],
+  ['Belonging', 'house'],
+  ['Personal Growth', 'seedling'],
+  ['Collaboration', 'handshake'],
 ] as const;
 
-export const highlights = [
-  ['coffee', 'Coffee and casual conversation'],
-  ['people', 'Friendly faces and introductions'],
-  ['idea', 'Workshops and fresh ideas'],
-  ['briefcase', 'Career conversations'],
-  ['laptop', 'Hackathons and creative projects'],
-  ['comments', 'Conversations that go beyond small talk'],
+export const audiences = [
+  ['Students', 'book'],
+  ['Graduates', 'graduation'],
+  ['Professionals', 'briefcase'],
+  ['Entrepreneurs', 'idea'],
+  ['Founders', 'rocket'],
+  ['Creators', 'camera'],
+  ['Business Owners', 'store'],
+  ['Community Builders', 'people'],
+  ['Educators', 'teacher'],
+  ['Mentors', 'comments'],
+  ['Volunteers', 'helping'],
+  ['Innovators', 'gears'],
+  ['Newcomers', 'location'],
+  ['Parents', 'family'],
+  ['Lifelong Learners', 'books'],
+  ['Everyone', 'globe'],
 ] as const;
+
+export const mosaic = [
+  'laughing', 'coffee-and-laughs', 'workshop', 'evening-courtyard', 'career-chat',
+  'hackathon', 'string-lights', 'friends-at-the-table', 'networking-night', 'fireside-chat',
+] as const satisfies readonly PhotoName[];
 
 export const questions = [
   ['Can I come on my own?', 'Absolutely. Coming solo is a great way to meet someone new. Say hello to the host when you arrive and ask for an introduction.'],
