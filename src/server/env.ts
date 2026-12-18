@@ -4,7 +4,8 @@ export interface Env {
   EMAIL_FROM?: string;
   LEAD_EMAIL?: string;
   RESEND_API_KEY?: string;
-  RESEND_SEGMENT_ID?: string;
+  MAILCHIMP_API_KEY?: string;
+  MAILCHIMP_AUDIENCE_ID?: string;
   TURNSTILE_SECRET_KEY?: string;
   CONFIRMATION_KEY?: string;
   SUPABASE_URL: string;

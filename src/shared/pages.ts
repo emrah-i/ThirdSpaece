@@ -1,8 +1,8 @@
 export const pages = {
-  '/': ['Third Spæce | Community events in DC, Maryland and Virginia', 'Find coffee meetups, workshops and networking events across DC, Maryland and Virginia. Meet new people at a Third Spæce gathering.'],
-  '/events': ['Events | Third Spæce', 'Explore coffee meetups, networking nights, workshops and more across the DMV. See upcoming dates and browse past events.'],
-  '/event-detail': ['Event Details | Third Spæce', 'Find details for a Third Spæce gathering in the DMV.'],
-  '/about': ['About Us | Third Spæce', 'Meet the community making room between home and work for good conversations and new friendships in the DMV.'],
+  '/': ['Third Spæce | Community events in the DMV and PA', 'Find coffee meetups, workshops and networking events across the DMV and PA. Meet new people at a Third Spæce gathering.'],
+  '/events': ['Events | Third Spæce', 'Explore coffee meetups, networking nights, workshops and more across the DMV and PA. See upcoming dates and browse past events.'],
+  '/event-detail': ['Event Details | Third Spæce', 'Find details for a Third Spæce gathering in the DMV and PA.'],
+  '/about': ['About Us | Third Spæce', 'Meet the community making room between home and work for good conversations and new friendships in the DMV and PA.'],
   '/contact': ['Contact | Third Spæce', 'Ask about an event, share an idea or get in touch with Third Spæce.'],
   '/privacy': ['Privacy | Third Spæce', 'How Third Spæce handles event updates, contact messages and website data.'],
   '/terms': ['Terms of Use | Third Spæce', 'Terms for using the Third Spæce website and registering for events through Luma.'],

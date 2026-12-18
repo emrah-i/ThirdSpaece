@@ -26,10 +26,10 @@ export function calendarLinks(event: Listing) {
   ];
 }
 
-export function directionLinks(location: string) {
+export function mapLinks(location: string) {
   const destination = encodeURIComponent(location.trim());
   return [
-    { label: 'Google Maps', href: 'https://www.google.com/maps/dir/?api=1&destination=' + destination },
-    { label: 'Apple Maps', href: 'https://maps.apple.com/?daddr=' + destination },
+    { label: 'Google Maps', href: 'https://www.google.com/maps/search/?api=1&query=' + destination },
+    { label: 'Apple Maps', href: 'https://maps.apple.com/?q=' + destination },
   ];
 }

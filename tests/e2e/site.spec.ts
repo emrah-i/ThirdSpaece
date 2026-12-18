@@ -14,16 +14,25 @@ test('event discovery, example listings, FAQ and carousel', async ({ page, brows
   await expect(page.locator('.event-card')).toHaveCount(3);
   const poster = page.locator('.cards .event-card').first();
   await expect(poster).toHaveCSS('background-color', 'rgb(0, 0, 0)');
-  await expect(poster.locator('img')).toHaveAttribute('loading', 'lazy');
-  await expect(poster.locator('img')).toHaveCSS('aspect-ratio', '2 / 3');
-  const details = poster.getByRole('link', {name:'View Details for Coffee meetup'});
+  await expect(poster.locator('.poster-art')).toHaveAttribute('loading', 'lazy');
+  await expect(poster.locator('.sample-poster')).toHaveCSS('aspect-ratio', '4 / 5');
+  await expect(poster.locator('.poster-art')).toHaveAttribute('src', '/posters/coffee.svg');
+  const cover = (await poster.locator('.sample-poster').boundingBox())!;
+  const badge = (await poster.locator('.date-badge').boundingBox())!;
+  const next = (await poster.locator('.next-event-label').boundingBox())!;
+  expect(badge.x - cover.x).toBeCloseTo(14, 0);
+  expect(badge.y - cover.y).toBeCloseTo(14, 0);
+  expect(cover.x + cover.width - next.x - next.width).toBeCloseTo(14, 0);
+  expect(next.y - cover.y).toBeCloseTo(14, 0);
+  await expect(poster).toHaveAccessibleName('View Details for Coffee meetup');
+  const details = poster.locator('.button');
   const buttonBox = await details.boundingBox();
   const actionWidth = await poster.locator('.event-action').evaluate(element => {
     const style = getComputedStyle(element);
     return element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
   });
   expect(Math.abs(buttonBox!.width - actionWidth)).toBeLessThan(1);
-  await expect(details).toHaveAttribute('href', '/events/sample-upcoming-1');
+  await expect(poster).toHaveAttribute('href', '/events/sample-upcoming-1');
   await page.getByText('Can I come on my own?').click();
   await expect(page.getByText(/Absolutely/)).toBeVisible();
   await expect(page.locator('details[open] [data-icon=minus]')).toHaveCSS('opacity', '1');
@@ -43,7 +52,9 @@ test('event discovery, example listings, FAQ and carousel', async ({ page, brows
   await page.getByRole('link', { name: 'Full Calendar' }).click();
   await expect(page.locator('.calendar:not(.past-calendar) .event-card')).toHaveCount(4);
   const past = page.getByRole('region', { name: 'Past Events' });
-  await expect(past.locator('.event-card')).toHaveCount(8);
+  await expect(past.getByRole('link')).toHaveCount(3);
+  await past.getByRole('button', {name: 'Show More (5)'}).click();
+  await expect(past.getByRole('link')).toHaveCount(8);
   const pastFixtures = await page.evaluate(() => Array.from(document.querySelectorAll('.past-calendar .event-card'), row => ({
     link: row.getAttribute('href'),
     title: row.querySelector('h3')?.textContent,
@@ -57,10 +68,12 @@ test('event discovery, example listings, FAQ and carousel', async ({ page, brows
   }
   await expect(page.locator('.calendar img')).toHaveCount(0);
   await expect(page.locator('.calendar a.event-card')).toHaveCount(12);
+  await page.mouse.move(0, 0);
   await expect(page.locator('.calendar .row-action').first()).toHaveCSS('color', 'rgb(189, 189, 189)');
   await expect(page.locator('.calendar .row-action svg')).toHaveCount(12);
   await expect(page.locator('.calendar .row-action svg').first()).toHaveAttribute('data-icon', 'arrow-right');
-  await expect(past.getByRole('button', { name: 'Show more' })).toHaveCount(0);
+  await past.getByRole('button', { name: 'Show Less' }).click();
+  await expect(past.getByRole('link')).toHaveCount(3);
   await expect(page.locator('main')).not.toContainText('Local preview');
   const row = page.locator('.calendar a.event-card').first();
   await row.focus();
@@ -71,11 +84,24 @@ test('event discovery, example listings, FAQ and carousel', async ({ page, brows
   const register = page.locator('.event-actions .luma-action');
   await expect(register).toHaveAccessibleName('Register on Luma');
   await expect(register).toHaveAttribute('href', 'https://luma.com/');
+  await expect(register).toHaveAttribute('target', '_blank');
+  await expect(register).toHaveAttribute('rel', 'noopener noreferrer');
   await expect(register.locator('svg')).toHaveCSS('width', '16px');
   const back = (await page.locator('.event-back').boundingBox())!;
+  const share = (await page.getByRole('button', { name: 'Share Event' }).boundingBox())!;
   const button = (await register.boundingBox())!;
-  expect(button.x).toBeGreaterThan(back.x + back.width);
-  expect(button.y).toBeCloseTo(back.y, 0);
+  expect(button.x - (share.x + share.width)).toBeGreaterThan(0);
+  expect(button.x - (share.x + share.width)).toBeLessThanOrEqual(20);
+  expect(share.y).toBeCloseTo(button.y, 0);
+  if (page.viewportSize()!.width < 768) {
+    await expect(page.locator('.registration-bar')).toHaveCSS('position', 'fixed');
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await expect(register).toBeInViewport();
+    expect((await page.locator('footer').boundingBox())!.y + (await page.locator('footer').boundingBox())!.height).toBeLessThanOrEqual(button.y);
+  } else {
+    expect(button.x).toBeGreaterThan(back.x + back.width);
+    expect(button.y).toBeCloseTo(back.y, 0);
+  }
   const calendar = page.getByRole('button', { name: 'Add to Calendar' });
   await calendar.focus();
   await page.keyboard.press('Enter');
@@ -87,11 +113,12 @@ test('event discovery, example listings, FAQ and carousel', async ({ page, brows
   const download = page.waitForEvent('download');
   await page.getByText(/Download .ics/).click();
   expect((await download).suggestedFilename()).toBe('third-spaece.ics');
-  await page.getByRole('button', { name: 'Get Directions' }).click();
+  await page.getByRole('button', { name: 'View on Map' }).click();
   const venue = await page.locator('.event-fact p').innerText();
-  for (const [label, param] of [['Google Maps', 'destination'], ['Apple Maps', 'daddr']]) {
-    const href = await page.getByText(label).getAttribute('href');
-    expect(new URL(href!).searchParams.get(param)).toBe(venue);
+  for (const [label, base] of [['Google Maps', 'https://www.google.com/maps/search/?api=1&query='], ['Apple Maps', 'https://maps.apple.com/?q=']]) {
+    const link = page.getByRole('link', { name: label });
+    await expect(link).toHaveAttribute('href', base + encodeURIComponent(venue));
+    await expect(link).toHaveAttribute('target', '_blank');
   }
   await page.locator('.event-facts-header').click();
   await expect(page.getByText('Apple Maps')).toBeHidden();
@@ -102,17 +129,17 @@ test('event discovery, example listings, FAQ and carousel', async ({ page, brows
   await past.locator('a.event-card').first().click();
   await expect(page).toHaveURL(/\/events\/sample-past-1$/);
   await expect(page.getByRole('heading', {level:1, name:'Neighborhood Coffee Meetup'})).toBeVisible();
-  await expect(page.getByText('Juniper Reading Room, Washington, DC')).toBeVisible();
+  await expect(page.locator('.event-detail-facts').getByText('Juniper Reading Room, Washington, DC')).toBeVisible();
   const shell = (await page.locator('.event-detail').boundingBox())!;
   const header = (await page.locator('.header-row').boundingBox())!;
   const media = (await page.locator('.event-detail-photo').boundingBox())!;
   const host = (await page.locator('.event-host').boundingBox())!;
   const facts = (await page.locator('.event-detail-facts').boundingBox())!;
-  const title = (await page.locator('.event-detail-heading h1').boundingBox())!;
-  const summary = (await page.locator('.event-summary').boundingBox())!;
-  expect(summary.width).toBeCloseTo(title.width, 0);
-  expect(summary.x).toBeCloseTo(title.x, 0);
+  const summary = (await page.locator('.event-description').boundingBox())!;
+  expect(summary.x).toBeCloseTo(facts.x, 0);
+  expect(summary.width).toBeCloseTo(facts.width, 0);
   expect(shell.width).toBe(header.width);
+  if (page.viewportSize()!.width < 768) expect(media.y + media.height).toBeLessThan(facts.y);
   expect(media.width).toBe(host.width);
   expect(media.width).toBe(page.viewportSize()!.width < 768 ? shell.width : 400);
   expect(facts.x + facts.width).toBeCloseTo(shell.x + shell.width, 0);
@@ -131,6 +158,10 @@ test('event discovery, example listings, FAQ and carousel', async ({ page, brows
   await expect(page.locator('.event-detail-facts a').last()).toBeFocused();
   await expect(page.locator('.event-detail-facts a').last()).toHaveCSS('color', 'rgb(30, 144, 255)');
   await expect(page.locator('.event-host a').last()).toHaveAttribute('href', 'https://www.linkedin.com/');
+  for (const link of await page.locator('.event-organizations a[href]').all()) {
+    await expect(link).toHaveAttribute('target', '_blank');
+    await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  }
   await expect(page.locator('.event-speakers img')).toHaveCount(2);
   await expect(page.locator('.event-agenda time')).toHaveCount(3);
   for (const name of ['Hosted By', 'Event Recap', 'Speakers']) {
@@ -157,9 +188,9 @@ test('responsive navigation, escape and join link', async ({ page }) => {
   await expect(links).toHaveText(['Events', 'About', 'Contact']);
   await page.getByRole('navigation', {name:'Main'}).getByRole('link', {name:'Contact'}).click();
   await expect(page).toHaveURL(/\/contact$/);
-  await page.getByRole('banner').getByText('Join Us').click();
+  await page.getByRole('banner').getByText('Find Events').click();
   await expect(page).toHaveURL(/\/events$/);
-  await expect(page.getByRole('heading', {name:'Events in the DMV'})).toBeInViewport();
+  await expect(page.getByRole('heading', {name:'Events in the DMV and PA'})).toBeInViewport();
   const mobile = await menu.isVisible();
   if (mobile) await menu.click();
   const main = page.getByRole('navigation', {name:'Main'});
@@ -172,8 +203,8 @@ test('responsive navigation, escape and join link', async ({ page }) => {
   await expect(topRow.getByRole('link', {name: 'Third Spæce home'})).toHaveAttribute('href', '/');
   await expect(topRow.getByRole('link', {name: 'hello@thirdspaece.com'})).toHaveAttribute('href', 'mailto:hello@thirdspaece.com');
   await expect(bottomRow).toContainText('©');
-  await expect(bottomRow.locator('.footer-legal a')).toHaveText(['Terms', 'Privacy']);
-  await expect(footer.getByRole('link', {name: 'Join Us'})).toHaveCount(0);
+  await expect(bottomRow.locator('.footer-legal a')).toHaveText(['Privacy', 'Terms']);
+  await expect(footer.getByRole('link', {name: 'Find Events'})).toHaveCount(0);
   await expect(footer.getByRole('link', {name: 'Events'})).toHaveCount(0);
   const socials = topRow.getByRole('navigation', {name:'Social Media'});
   for (const [name, handle, href] of [
@@ -184,6 +215,8 @@ test('responsive navigation, escape and join link', async ({ page }) => {
   ]) {
     const link = socials.getByRole('link', {name});
     await expect(link).toHaveAttribute('href', href);
+    await expect(link).toHaveAttribute('target', '_blank');
+    await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     await expect(link).toHaveText(handle);
     const icon = (await link.locator('svg').boundingBox())!;
     const label = (await link.locator('span').boundingBox())!;
@@ -257,24 +290,29 @@ test('subscriber explicitly confirms and preview sends no emails', async ({ page
   await confirm.click();
   await expect(page.getByRole('status')).toContainText('Local preview');
   expect(count).toBe(1);
+  await page.route('**/api/subscribe/confirm', route => route.fulfill({ json: { accepted: true, unsubscribed: false } }));
+  await page.goto('/');
+  await page.goto('/confirm#' + 'B'.repeat(100));
+  await confirm.click();
+  await expect(page.getByRole('status')).toContainText('unsubscribe from all our marketing emails');
   await page.goto('/confirm#bad');
   await expect(page).toHaveURL(/\/confirm$/);
-  await expect(page.getByRole('link', {name: 'browse events'})).toHaveAttribute('href', '/events');
+  await expect(page.getByRole('link', {name: 'Browse Events'})).toHaveAttribute('href', '/events');
   await page.reload();
-  await expect(page.getByText(/Open the confirmation link/)).toBeVisible();
+  await expect(page.getByRole('heading', {name: 'Request a New Confirmation Link'})).toBeVisible();
 });
 
 test('host and general inquiries work and preserve input on errors', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('link', {name:'Host With Us', exact: true}).click();
-  await expect(page).toHaveURL(/\/contact$/);
+  await page.getByRole('link', {name:'Partner With Us', exact: true}).click();
+  await expect(page).toHaveURL(/\/contact\?topic=partnership$/);
   await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
   for (const topic of ['venue', 'accessibility']) {
     if (topic !== 'venue') await page.goto('/contact');
     await page.getByLabel('Your Name').fill('Test Visitor');
     await page.locator('#contact-form').getByLabel('Email Address').fill('visitor@example.com');
     const reason = page.getByLabel('Reason for Reaching Out');
-    await expect(reason).toHaveValue('');
+    await expect(reason).toHaveValue(topic === 'venue' ? 'partnership' : '');
     await reason.selectOption(topic);
     await page.getByRole('textbox', {name: 'Message'}).fill('A test inquiry');
     const send = page.getByRole('button', {name:'Send Message'});
@@ -321,6 +359,17 @@ test('homepage fills partial event lists and shows a message for an empty calend
     if (!count) await expect(page.getByText('There are no upcoming events.')).toBeVisible();
     await expect(page.locator('.cards .event-card')).toHaveCount(count ? 3 : 0);
     await expect(page.locator('.cards a')).toHaveCount(count);
+    await expect(page.locator('.cards .date-badge')).toHaveCount(count);
+    for (const [index, event] of events.slice(0, count).entries()) {
+      const date = new Date(event.start).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: event.timeZone });
+      await expect(page.locator('.cards .date-badge').nth(index)).toHaveText(date.replace(' ', ''));
+    }
+    if (count) {
+      const next = page.locator('.cards .event-card').first();
+      await expect(next).toHaveCSS('outline-style', 'none');
+      await expect(next).toHaveCSS('box-shadow', 'none');
+    }
+    await expect(page.getByText('Up Next', { exact: true })).toHaveCount(count ? 1 : 0);
     await expect(page.locator('.cards h3')).toHaveText(count
       ? [...events.slice(0, count).map((event: { title: string }) => event.title), ...Array(3 - count).fill('Coming Soon')]
       : []);
@@ -359,12 +408,20 @@ test('calendar rows link to event details and handle empty and unavailable feeds
   await page.route('**/api/events?include=past', r=>r.fulfill({json:{events:[]}}), {times:1});
   await page.goto('/events');
   await expect(page.getByText('There are no upcoming events.')).toBeVisible();
+  await expect(page.locator('.empty-calendar')).toHaveCSS('background-color', 'rgb(22, 22, 22)');
   await expect(past).toHaveCount(0);
+  await page.getByRole('link', {name:'Get Event Updates'}).click();
+  await expect(page.locator('#newsletter')).toBeInViewport();
   await page.route('**/api/events?include=past', r=>r.fulfill({status:503}));
   await page.reload();
   await expect(page.getByText('We Couldn’t Load the Calendar')).toBeVisible();
+  await expect(page.locator('.empty-calendar')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(page.locator('.empty-calendar')).toHaveCSS('border-top', '1px solid rgb(89, 89, 89)');
   await expect(page.getByText('Please try again shortly.')).toBeVisible();
   await expect(page.getByText('Get Event Updates')).toHaveCount(0);
+  await page.unroute('**/api/events?include=past');
+  await page.getByRole('button', { name: 'Try Again' }).click();
+  await expect(page.locator('.calendar a.event-card').first()).toBeVisible();
 });
 
 test('all page layouts fit their viewport with prerendered headings', async ({ page, browserName, isMobile }) => {
@@ -380,10 +437,16 @@ test('all page layouts fit their viewport with prerendered headings', async ({ p
       await expect(page.locator('.eyebrow')).toHaveCount(path === '/' || path === '/unknown-page' ? 1 : 0);
       if (path === '/about') {
         await expect(page.locator('h1')).toHaveText('A Shared Space in an Individual World');
-        await expect(page.locator('.mission-story')).toContainText('Islam');
+        await expect(page.locator('.mission-story strong')).toContainText('Islam');
         const strips = page.locator('.photo-strip');
         await expect(strips).toHaveCount(2);
         const story = (await page.locator('.mission-story').boundingBox())!;
+        const button = (await page.locator('.mission-story .button').boundingBox())!;
+        const body = (await page.locator('.mission-story > p').last().boundingBox())!;
+        const gapAbove = button.y - (body.y + body.height);
+        const gapBelow = story.y + story.height - (button.y + button.height);
+        expect(gapAbove).toBeGreaterThanOrEqual(19);
+        expect(gapBelow).toBeCloseTo(gapAbove, 0);
         expect(story.x + story.width / 2).toBeCloseTo(width / 2, 0);
         for (const [index, strip] of (await strips.all()).entries()) {
           await expect(strip.locator('img')).toHaveCount(4);
@@ -392,12 +455,14 @@ test('all page layouts fit their viewport with prerendered headings', async ({ p
           expect(box.x + box.width).toBeLessThanOrEqual(width);
           expect(box.height).toBeGreaterThan(box.width);
           expect(Math.abs(box.y - story.y)).toBeLessThan(10);
+          expect(Math.abs(box.y + box.height - (story.y + story.height))).toBeLessThan(10);
           if (index === 0) expect(box.x + box.width).toBeLessThan(story.x);
           else expect(box.x).toBeGreaterThan(story.x + story.width);
         }
         await expect(page.getByRole('heading', { name: 'What We Do' })).toHaveCount(0);
       }
       if (path === '/contact') {
+        await expect(page.locator('#contact-form')).toHaveCSS('border-width', '0px');
         await expect(page.locator('#contact-form input[name=name]')).toHaveCSS('background-color', 'rgb(242, 242, 242)');
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), path + ' ' + width).toBeLessThanOrEqual(1);
@@ -408,20 +473,38 @@ test('all page layouts fit their viewport with prerendered headings', async ({ p
       await expect(page.locator('.join-link')).toHaveCSS('font-size', '16px');
       await expect(page.locator('.topbar nav')).toHaveCSS('font-size', '16px');
       await expect(page.locator('a[href$="#join"], #join')).toHaveCount(0);
+      const footerLogo = page.locator('footer img');
+      await footerLogo.scrollIntoViewIfNeeded();
+      await expect.poll(() => footerLogo.evaluate((img: HTMLImageElement) => new URL(img.currentSrc, location.href).pathname))
+        .toBe(width <= 940 ? '/brand/wide.svg' : '/brand/primary.svg');
       await expect(page.locator('footer .subscribe')).toHaveCount(0);
-      await expect(page.locator('.subscribe')).toHaveCount(path === '/' ? 1 : 0);
-      await expect(page.locator('input[type=email]')).toHaveCount(path === '/contact' || path === '/' ? 1 : 0);
+      await expect(page.locator('#newsletter .subscribe')).toHaveCount(1);
+      await expect(page.locator('input[type=email]')).toHaveCount(['/contact', '/confirm'].includes(path) ? 2 : 1);
       if (width >= 1264) await expect(page.locator('.header-row')).toHaveCSS('width', '1200px');
+      await expect(page.locator('.topbar')).toHaveCSS('width', width + 'px');
+      await expect(page.locator('.topbar')).toHaveCSS('box-shadow', /inset/);
+      const dividers = await page.locator('.header-row, main .border-t, footer, .footer-line, .calendar').evaluateAll(
+        elements => elements.map(element => element.getBoundingClientRect().width)
+      );
+      for (const divider of dividers) expect(divider).toBeCloseTo(dividers[0], 0);
       const titleSize = path === '/' ? (mobile ? 40 : 60) : (mobile ? 32 : 42);
       await expect(page.locator('h1')).toHaveCSS('font-size', titleSize + 'px');
       await expect(page.locator('h1')).toHaveCSS('font-weight', '700');
       const widthsMatch = await page.locator('.page-intro .lead, .focused .lead, .hero .lead').evaluateAll(leads =>
-        leads.every(p => Math.abs(p.getBoundingClientRect().width - p.parentElement!.querySelector('h1, h2')!.getBoundingClientRect().width) <= 1));
+        leads.every(p => {
+          const title = p.parentElement!.querySelector('h1, h2')!.getBoundingClientRect();
+          const lead = p.getBoundingClientRect();
+          return Math.abs(lead.width - title.width * (p.closest(".events-intro, .inquiry-page") ? 1 : .92)) <= 1 &&
+            Math.abs(lead.x + lead.width / 2 - title.x - title.width / 2) <= 1;
+        }));
       expect(widthsMatch, path + ' ' + width).toBe(true);
       const lead = page.locator('.lead').first();
       if (await lead.count()) await expect(lead).toHaveCSS('font-size', mobile ? '16px' : '18px');
       if (path === '/events') await expect(page.locator('h2').first()).toHaveCSS('font-size', titleSize + 'px');
-      if (path === '/contact') await expect(page.locator('h1')).toHaveText('Say Hello');
+      if (path === '/contact') {
+        await expect(page.locator('h1')).toHaveText('Connect With Us');
+        await expect(page.locator('h1 span')).toHaveText('Us');
+      }
       if (path === '/') {
         for (const heading of await page.locator('.page-intro h2').all()) {
           await expect(heading).toHaveCSS('font-size', mobile ? '32px' : '42px');
@@ -488,10 +571,9 @@ test('motion-enabled reveal leaves the page usable', async ({ page }) => {
   const discoveryBanner = page.locator('.ribbon').first();
   const track = discoveryBanner.locator('.ribbon-track');
   await expect(track).toHaveCSS('animation-name','ribbon-scroll');
-  const hostingTrack = page.locator('.ribbon-track').last();
-  await expect(track).toHaveCSS('animation-direction', 'normal');
-  await expect(hostingTrack).toHaveCSS('animation-direction', 'reverse');
-  for (const ribbon of [track, hostingTrack]) {
+  const invitationTrack = page.locator('.ribbon-track').last();
+  for (const ribbon of [track, invitationTrack]) {
+    await expect(ribbon).toHaveCSS('animation-direction', 'normal');
     const pixelsPerSecond = await ribbon.evaluate(element => {
       const groupWidth = parseFloat(getComputedStyle(element.querySelector('.ribbon-group')!).width);
       return groupWidth / parseFloat(getComputedStyle(element).animationDuration);
@@ -511,8 +593,8 @@ test('motion-enabled reveal leaves the page usable', async ({ page }) => {
     await discoveryLink.hover();
     await expect(track).toHaveCSS('animation-play-state','paused');
   }
-  await page.getByRole('link',{name:'Host or sponsor a community event in the DMV'}).click();
-  await expect(page).toHaveURL(/\/contact$/);
+  await page.getByRole('link',{name:'Meet New People, Build Friendships & Find Your Community'}).click();
+  await expect(page).toHaveURL(/\/events$/);
   await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
   expect(errors).toEqual([]);
 });
@@ -525,15 +607,15 @@ test('blue actions and the banner keep white foregrounds and use inline icons', 
   await page.goto('/');
   const mainAction = page.getByRole('link', { name: 'See Upcoming Events' });
   const banner = page.locator('.ribbon-link').first();
-  const host = page.locator('.ribbon-link').last();
-  const date = page.locator('.cards .date-badge span').first();
-  for (const element of [mainAction, banner, host, date]) {
+  const invitation = page.locator('.ribbon-link').last();
+  for (const element of [mainAction, banner, invitation]) {
     await expect(element).toHaveCSS('color', 'rgb(255, 255, 255)');
     await expect(element).toHaveCSS('background-color', 'rgb(30, 144, 255)');
   }
-  await expect(banner).toHaveAccessibleName('Discover meetups, workshops and events in the DMV');
-  await expect(host).toHaveAccessibleName('Host or sponsor a community event in the DMV');
-  for (const ribbon of [banner, host]) {
+  await expect(banner).toHaveAccessibleName('Discover Community Events, Meetups & Workshops in the DMV and PA');
+  await expect(invitation).toHaveAccessibleName('Meet New People, Build Friendships & Find Your Community');
+  for (const ribbon of [banner, invitation]) {
+    await expect(ribbon).toHaveAttribute('href', '/events');
     await expect(ribbon.locator('svg')).toHaveCount(0);
     await expect(ribbon).toHaveCSS('font-weight', '700');
     await expect(ribbon).toHaveCSS('text-transform', 'uppercase');
@@ -545,7 +627,7 @@ test('blue actions and the banner keep white foregrounds and use inline icons', 
   await expect(mainAction).not.toHaveCSS('box-shadow', 'none');
   const glow = await mainAction.evaluate(element => getComputedStyle(element).boxShadow);
   await page.emulateMedia({reducedMotion: 'no-preference'});
-  const controls = [banner, host, page.locator('.join-link')];
+  const controls = [banner, invitation, page.locator('.join-link')];
   const menuToggle = page.getByRole('button', {name: 'Open menu'});
   if (await menuToggle.isVisible()) controls.push(menuToggle);
   for (const control of [mainAction, ...controls]) {
@@ -562,9 +644,9 @@ test('blue actions and the banner keep white foregrounds and use inline icons', 
     await banner.hover();
     await expect(banner).toHaveCSS('background-color', 'rgb(48, 153, 255)');
     await expect(banner).toHaveCSS('box-shadow', glow);
-    await host.hover();
-    await expect(host).toHaveCSS('background-color', 'rgb(48, 153, 255)');
-    await expect(host).toHaveCSS('box-shadow', glow);
+    await invitation.hover();
+    await expect(invitation).toHaveCSS('background-color', 'rgb(48, 153, 255)');
+    await expect(invitation).toHaveCSS('box-shadow', glow);
   }
 
   await page.goto('/contact');
@@ -598,12 +680,20 @@ test('homepage introductions, values, audiences and photo mosaic', async ({ page
     await expect(intro).toHaveCSS('text-align', 'center');
     await expect(intro.locator('h2 span')).toHaveCSS('color', 'rgb(30, 144, 255)');
   }
-  const calendar = page.getByRole('link', { name: 'Full Calendar' });
-  await expect(calendar).toHaveCSS('font-size', '18px');
-  await expect(calendar.locator('svg')).toHaveCSS('width', '22px');
+  for (const name of ['Full Calendar', 'Our Story']) {
+    const link = page.getByRole('link', { name });
+    await expect(link).toHaveCSS('font-size', '18px');
+    await expect(link.locator('svg')).toHaveCSS('width', '22px');
+  }
   await expect(page.locator('.ribbon + section + section + .ribbon')).toHaveCount(1);
-  await expect(page.getByText(/Rooted in Islamic values/)).toBeVisible();
+  await expect(page.locator('.hero .lead')).toContainText('Rooted in Islamic values. Open to everyone.');
+  await expect(page.locator('#events')).toContainText('Coming solo? You’re always welcome.');
+  await expect(page.getByText(/Rooted in Islamic values/)).toHaveCount(1);
   await expect(page.getByRole('link', { name: 'Our Story' })).toHaveAttribute('href', '/about');
+  for (const word of ['Value', 'Welcome']) {
+    const highlight = page.locator('h3').getByText(word, { exact: true });
+    await expect(highlight).toHaveCSS('color', 'rgb(30, 144, 255)');
+  }
   await expect(page.getByRole('list', { name: 'What We Value' }).locator('li')).toHaveText([
     'Faith', 'Community', 'Authenticity', 'Connection', 'Belonging', 'Personal Growth', 'Collaboration',
   ]);
@@ -628,7 +718,7 @@ test('banners, animated links and accessible FAQs', async ({ page, isMobile }) =
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Upcoming Events' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Frequently Asked Questions' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Host With Us', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Partner With Us', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Get Event Updates' })).toHaveCount(0);
   await expect(page.locator('.ribbon-link')).toHaveCount(2);
   await expect(page.locator('.ribbon-link').first()).toHaveCSS('min-height', isMobile ? '56px' : '64px');
@@ -693,6 +783,27 @@ test('banners, animated links and accessible FAQs', async ({ page, isMobile }) =
   await expect(summary.locator('[data-icon=plus]')).toHaveCSS('opacity', '1');
 });
 
+test('inline links are bold and underlined only on interaction', async ({ page }) => {
+  await page.goto('/contact');
+  await expect(page.locator('#contact-form')).not.toContainText('We’ll use your details');
+  await expect(page.locator('#contact-form a[href="/privacy"]')).toHaveCount(0);
+  await page.locator('footer').getByRole('link', { name: 'Privacy' }).click();
+  await expect(page).toHaveURL('/privacy');
+  const email = page.locator('.policy .inline-link');
+  await expect(email).toHaveCSS('font-weight', '700');
+  await expect(email).toHaveCSS('text-decoration-line', 'none');
+  await expect(email).toHaveCSS('background-size', '0% 2px');
+  await page.keyboard.press('Tab');
+  await email.focus();
+  await expect(email).toHaveCSS('background-size', '100% 2px');
+  await email.blur();
+  await expect(email).toHaveCSS('background-size', '0% 2px');
+  if (await page.evaluate(() => matchMedia('(hover: hover)').matches)) {
+    await email.hover();
+    await expect(email).toHaveCSS('background-size', '100% 2px');
+  }
+});
+
 test('legacy partners links reach the single contact form with rounded fields', async ({ page }) => {
   const response = await page.goto('/partners/?ref=legacy#inquiry');
   expect(response?.request().redirectedFrom()).not.toBeNull();
@@ -710,7 +821,7 @@ test('legacy partners links reach the single contact form with rounded fields', 
   await expect(reason).toHaveValue('');
   await expect(reason.locator('option')).toHaveText([
     'Choose a Reason', 'Event or Registration Question', 'Accessibility or Accommodations', 'Suggest an Event',
-    'Offer a Venue', 'Host an Event', 'Collaborate on a Project', 'Sponsor a Gathering', 'Press or Media', 'General Inquiry',
+    'Offer a Venue', 'Partnership Inquiry', 'Host an Event', 'Collaborate on a Project', 'Sponsor a Gathering', 'Press or Media', 'General Inquiry',
   ]);
   for (const field of [name, page.getByLabel('Message'), reason]) {
     const before = await field.boundingBox();
@@ -735,6 +846,7 @@ test('home posters and event details offer the correct live Luma actions', async
   const event = {
     id: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', title: 'Live workshop', location: 'Bethesda', start: '2030-07-04T16:00:00Z',
     timeZone: 'America/New_York', allDay: false, url: 'https://luma.com/live-workshop',
+    whatToExpect: 'Say hello.\n\nBring a <pen>.',
     description: 'Bring a notebook. <b>This remains plain text.</b>',
   };
   await page.route('**/api/events', route => route.fulfill({ json: { events: [event] } }));
@@ -754,15 +866,30 @@ test('home posters and event details offer the correct live Luma actions', async
     await page.goto(detailPath);
     await expect(page.getByRole('heading', {name:'Live workshop', level:1})).toBeVisible();
     await expect(page.locator('.event-description')).toHaveText(event.description);
+    await expect(page.locator('#newsletter .subscribe')).toHaveCount(1);
+    await expect(page.getByRole('heading', {name:'What to Expect'})).toHaveCount(past ? 0 : 1);
+    await expect(page.getByText(/Coming on your own/)).toHaveCount(0);
+    if (!past) await expect(page.getByText(event.whatToExpect)).toHaveCSS('white-space', 'pre-wrap');
+    const description = (await page.locator('.event-description').boundingBox())!;
+    const panel = (await page.locator('.event-detail-facts').boundingBox())!;
+    expect(description.x).toBeCloseTo(panel.x, 0);
+    expect(description.width).toBeCloseTo(panel.width, 0);
     for (const name of ['Agenda', 'Hosted By', 'Event Recap', 'Event Partners', 'Sample Event']) {
       await expect(page.getByText(name, {exact: true})).toHaveCount(0);
     }
     await expect(page.getByText('Add to Calendar')).toHaveCount(past ? 0 : 1);
     if (past || registrationClosed) {
       await expect(page.locator('.event-facts-header').getByText('Registration has ended')).toBeVisible();
-      await expect(page.locator('.event-actions .luma-action')).toHaveCount(0);
+      await expect(page.locator('.registration-bar, .luma-action')).toHaveCount(0);
+      await expect(page.getByRole('button', {name:'Share Event'})).toBeVisible();
     } else {
-      await expect(page.locator('.event-actions').getByRole('link', {name:'Register on Luma'})).toHaveAttribute('href', event.url);
+      const register = page.getByRole('link', {name:'Register on Luma'});
+      await expect(register).toHaveAttribute('href', event.url);
+      await page.context().route(event.url, route => route.fulfill({contentType: 'text/html', body: 'Luma registration'}));
+      const [popup] = await Promise.all([page.waitForEvent('popup'), register.click()]);
+      await expect(popup).toHaveURL(event.url);
+      await popup.close();
+      await expect(page).toHaveURL(detailPath);
     }
   }
 });
@@ -815,8 +942,11 @@ test('gallery advances every 3.5 seconds and pauses during interaction', async (
   await page.clock.runFor(3500);
   await expect(current).toHaveAttribute('src', /laughing/);
   await expect(page.locator('.hero-word-current')).not.toHaveText('Students');
-  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.clock.runFor(2000);
   await expect(page.locator('.hero-word-current')).toHaveText('Students');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(page.locator('.hero-word-current')).toHaveText('Everyone');
+  await expect(current).toHaveCSS('transition-duration', '0s');
   await page.clock.runFor(5100);
   await expect(current).toHaveAttribute('src', /laughing/);
   await gallery.dispatchEvent('wheel', {deltaX: -100});
@@ -864,21 +994,22 @@ test('the hero rotates and respects reduced motion without playback buttons', as
   else expect(Math.abs(averageCenter / rotation.length - center)).toBeLessThan(4);
   expect(await heading.boundingBox()).toEqual(initialHeading);
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await expect(word).toHaveText('Students');
+  await expect(word).toHaveText('Everyone');
   await page.clock.runFor(4000);
-  await expect(word).toHaveText('Students');
+  await expect(word).toHaveText('Everyone');
 });
 
 test('all twelve samples open complete detail pages', async ({ page, browserName, isMobile }) => {
   test.skip(browserName !== 'chromium' || isMobile, 'The full fixture set is checked once, with a sample detail checked on every profile.');
   await page.goto('/events');
   const rows = page.locator('.calendar a.event-card');
+  await page.getByRole('button', { name: 'Show More (5)' }).click();
   await expect(rows).toHaveCount(12);
   const events = await rows.evaluateAll(list => list.map(item => ({
     href: item.getAttribute('href')!, title: item.querySelector('h3')!.textContent!,
     past: !!item.closest('.past-calendar'),
   })));
-  const photos = new Set<string>();
+  const posters = new Set<string>();
   const hosts = new Set<string>();
   const vendors = new Set<string>();
   const recaps = new Set<string>();
@@ -903,20 +1034,26 @@ test('all twelve samples open complete detail pages', async ({ page, browserName
     expect(story.split('\n\n').length).toBeGreaterThanOrEqual(3);
     expect(story).not.toEqual(await page.locator('.event-description').innerText());
     await expect(page.getByText('Add to Calendar')).toHaveCount(past ? 0 : 1);
-    await expect(page.getByText('Get Directions')).toBeVisible();
+    await expect(page.getByText('View on Map')).toBeVisible();
     if (past || href.endsWith('upcoming-4')) {
       await expect(page.locator('.event-facts-header').getByText('Registration has ended')).toBeVisible();
       await expect(page.locator('.event-actions .luma-action')).toHaveCount(0);
     } else {
       await expect(page.locator('.event-actions').getByRole('link', {name:'Register on Luma'})).toBeVisible();
     }
+    const poster = page.locator('.event-detail-photo.sample-poster');
+    expect((await poster.locator('.poster-title text').allTextContents()).join(' ')).toBe(title);
+    await expect(poster.locator('.poster-meta > span')).toHaveText(await page.locator('.event-fact').nth(1).locator('p').innerText());
+    const art = poster.locator('.poster-art');
+    await art.evaluate((img: HTMLImageElement) => img.decode());
+    posters.add((await art.getAttribute('src'))!);
     if (!past) continue;
-    photos.add((await page.locator('.event-detail-photo').getAttribute('src'))!);
     hosts.add(await page.locator('.event-host ul').innerText());
     vendors.add(await page.locator('.event-detail-facts ul').innerText());
     recaps.add(story);
   }
-  for (const entries of [photos, hosts, vendors, recaps]) expect(entries.size).toBe(8);
+  expect(posters.size).toBe(12);
+  for (const entries of [hosts, vendors, recaps]) expect(entries.size).toBe(8);
 });
 
 test('Vite hot reload serves every past event detail and handles feed failures', async ({ page, browserName, isMobile }, testInfo) => {
@@ -925,8 +1062,9 @@ test('Vite hot reload serves every past event detail and handles feed failures',
   const calendar = vite + '/events';
   const archive = page.locator('.past-calendar .event-card');
   await page.goto(calendar);
-  await expect(archive).toHaveCount(8);
+  await expect(archive).toHaveCount(3);
   for (let i = 0; i < 8; i++) {
+    if (i === 3) await page.getByRole('button', { name: 'Show More (5)' }).click();
     const row = archive.nth(i);
     const title = await row.locator('h3').innerText();
     const link = await row.getAttribute('href');
@@ -961,4 +1099,318 @@ test('only homepage posters lift on pointer hover when motion is enabled', async
   const upcoming = page.locator('.calendar:not(.past-calendar) .event-card').first();
   await upcoming.hover();
   await expect(upcoming).toHaveCSS('translate', 'none');
+});
+
+test('location badges combine states and reset upcoming and past events', async ({ page }) => {
+  const locations = ['Pittsburgh, PA 15213, USA', 'Arlington, Virginia', 'Bethesda, MD', 'Washington, DC', 'Location hidden'];
+  const events = locations.map((location, i) => ({
+    id: String(i), title: location, location, start: '2030-05-15T14:00:00Z', timeZone: 'America/New_York',
+  }));
+  await page.route('**/api/events?include=past', route => route.fulfill({ json: { events, pastEvents: [events[2]] } }));
+  await page.goto('/events');
+  const filter = (name: string) => page.getByRole('button', { name: name + (name === 'All locations' ? ' (5)' : ' (1)'), exact: true }).click();
+  await expect(page.locator('.events-intro span')).toHaveCSS('color', 'rgb(30, 144, 255)');
+  await expect(page.locator('.location-filters button').last()).toHaveText('All locations (5)');
+  const selected = page.locator('.location-filters button[aria-pressed=true]');
+  await expect(selected).toHaveCSS('color', 'rgb(255, 255, 255)');
+  const gaps = await page.locator('.location-filters').evaluate(group => {
+    const bounds = group.getBoundingClientRect();
+    const locations = group.querySelectorAll('button');
+    const rows = new Map<number, number>();
+    for (const button of locations) {
+      const { top, right } = button.getBoundingClientRect();
+      rows.set(top, bounds.right - right);
+    }
+    return [...rows.values()];
+  });
+  for (const gap of gaps) expect(gap).toBeCloseTo(0, 0);
+  const badge = page.locator('.location-filters button').first();
+  await expect(badge).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(badge).toHaveCSS('border-top', '1px solid rgb(89, 89, 89)');
+  await expect(badge).toHaveCSS('transition-duration', '0s');
+  if (await page.evaluate(() => matchMedia('(hover: hover)').matches)) {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await badge.hover();
+    await expect(badge).toHaveCSS('transition-duration', /0\.2s/);
+    await expect(badge).toHaveCSS('border-top', '1px solid rgb(89, 89, 89)');
+  }
+  const titles = page.locator('.calendar h3');
+  await filter('Pennsylvania');
+  await expect(titles).toHaveText([locations[0]]);
+  await filter('Virginia');
+  await expect(titles).toHaveText(locations.slice(0, 2));
+  await expect(selected).toHaveCount(2);
+  for (const button of await selected.all()) {
+    await expect(button).toHaveCSS('background-color', 'rgb(30, 144, 255)');
+    await expect(button).toHaveCSS('border-color', 'rgba(0, 0, 0, 0)');
+    await expect(button).toHaveCSS('color', 'rgb(255, 255, 255)');
+  }
+  await page.reload();
+  await expect(titles).toHaveText(locations.slice(0, 2));
+  await expect(page.locator('.calendar a').first()).toHaveAttribute('href', '/events/0?location=PA,VA');
+  await filter('Pennsylvania');
+  await filter('Maryland');
+  await expect(titles).toHaveText([locations[1], locations[2], locations[2]]);
+  await filter('All locations');
+  await filter('DC');
+  await expect(titles).toHaveText([locations[3]]);
+  await filter('DC');
+  await expect(titles).toHaveCount(6);
+  await page.goto('/');
+  await expect(page.getByRole('group', { name: 'Filter by location' })).toHaveCount(0);
+});
+
+test('event details return to the selected locations', async ({ page }) => {
+  await page.goto('/events?location=MD');
+  await page.locator('.calendar a').first().click();
+  await page.getByRole('link', { name: 'Back to Events' }).click();
+  await expect(page.locator('.location-filters [aria-pressed=true]')).toHaveText('Maryland (2)');
+  await page.goto('/contact');
+  await expect(page.locator('h1 span')).toHaveCSS('color', 'rgb(30, 144, 255)');
+  await expect(page.locator('.inquiry-page .lead')).toHaveText('Ask about an event, suggest a meetup, or work with us on a gathering');
+});
+
+test('homepage calendar failure keeps the page background and retries', async ({ page }) => {
+  await page.route('**/api/events', route => route.fulfill({ status: 503 }), { times: 1 });
+  await page.goto('/');
+  const panel = page.locator('.empty-calendar');
+  await expect(panel).toContainText('We Couldn’t Load the Calendar');
+  await expect(panel).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(panel).toHaveCSS('border-top', '1px solid rgb(89, 89, 89)');
+  await panel.getByRole('button', { name: 'Try Again' }).click();
+  await expect(page.locator('.cards .event-card').first()).toBeVisible();
+});
+
+test('social links leave the original page open', async ({ page, context }) => {
+  await page.goto('/about');
+  const original = page.url();
+  await context.route('https://**', route => route.fulfill({ contentType: 'text/html', body: 'Social profile' }));
+  for (const link of await page.locator('.footer-socials a').all()) {
+    const popup = page.waitForEvent('popup');
+    await link.click();
+    const profile = await popup;
+    await expect(profile).toHaveURL(new URL((await link.getAttribute('href'))!).href);
+    expect(await profile.evaluate(() => window.opener === null)).toBe(true);
+    await profile.close();
+    await expect(page).toHaveURL(original);
+  }
+});
+
+test('mosaic viewer wraps around and restores focus', async ({ page }) => {
+  await page.goto('/');
+  const first = page.locator('.photo-mosaic button').first();
+  await first.click();
+  const viewer = page.getByRole('dialog', { name: 'Community photos' });
+  await expect(viewer).toContainText('1 / 10');
+  await page.keyboard.press('ArrowLeft');
+  await expect(viewer).toContainText('10 / 10');
+  await viewer.getByRole('button', { name: 'Next photo' }).click();
+  await expect(viewer.locator('img')).toHaveAttribute('src', /laughing/);
+  await viewer.evaluate(dialog => {
+    dialog.dispatchEvent(Object.assign(new Event('touchstart', { bubbles: true }), { touches: [{ clientX: 250, clientY: 110 }] }));
+    dialog.dispatchEvent(Object.assign(new Event('touchend', { bubbles: true }), { changedTouches: [{ clientX: 50, clientY: 115 }] }));
+  });
+  await expect(viewer).toContainText('2 / 10');
+  await page.keyboard.press('Escape');
+  await expect(viewer).toBeHidden();
+  await expect(first).toBeFocused();
+});
+
+test('share uses canonical event links and falls back to copy', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'share', { configurable: true, value: async ({ url }: ShareData) => { document.title = url!; } });
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (url: string) => { document.title = url; } } });
+  });
+  await page.goto('/events/sample-upcoming-1?location=MD');
+  const share = page.getByRole('button', { name: 'Share Event' });
+  await share.click();
+  await expect(page).toHaveTitle('https://thirdspaece.com/events/sample-upcoming-1');
+  expect(await share.locator('.icon').evaluate(icon => icon.getAnimations().length)).toBe(0);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  if (await page.evaluate(() => matchMedia('(hover: hover)').matches)) {
+    await share.hover();
+    await expect(share.locator('.icon')).toHaveCSS('translate', 'none');
+  }
+  const movement = await share.evaluate(button => {
+    const icon = button.querySelector('.icon')!;
+    (button as HTMLButtonElement).click();
+    const animation = icon.getAnimations().find(a =>
+      (a.effect as KeyframeEffect).getKeyframes().some(frame => frame.transform))!;
+    animation.currentTime = 0;
+    const start = icon.getBoundingClientRect().x;
+    animation.currentTime = Number(animation.effect!.getTiming().duration) / 2;
+    const middle = icon.getBoundingClientRect().x;
+    animation.finish();
+    return [middle - start, icon.getBoundingClientRect().x - start];
+  });
+  expect(movement[0]).toBeCloseTo(3, 0);
+  expect(movement[1]).toBeCloseTo(0, 0);
+  await page.goto('/events/sample-past-1?location=PA');
+  await page.evaluate(() => Object.defineProperty(navigator, 'share', { value: undefined }));
+  await page.getByRole('button', { name: 'Share Event' }).click();
+  await expect(page).toHaveTitle('https://thirdspaece.com/events/sample-past-1');
+  await expect(page.getByRole('button', { name: 'Link copied' })).toBeVisible();
+});
+
+test('forms show validation tooltips, preserve the legacy host link and count message characters', async ({ page }) => {
+  const tooltip = page.getByRole('tooltip');
+  async function checkPosition(field: import('@playwright/test').Locator) {
+    await expect(tooltip).toHaveCount(1);
+    const offset = await field.evaluate(input => {
+      const box = input.getBoundingClientRect();
+      const id = input.getAttribute('aria-describedby')!.split(' ')[0];
+      const bubble = document.getElementById(id)!.getBoundingClientRect();
+      return { x: bubble.x + bubble.width / 2 - box.x - box.width / 2, y: bubble.y - box.bottom, overflow: bubble.width - box.width };
+    });
+    expect(offset.x).toBeCloseTo(0, 0);
+    expect(offset.y).toBeCloseTo(0, 0);
+    expect(offset.overflow).toBeLessThanOrEqual(0);
+  }
+  await page.clock.install();
+  await page.goto('/contact?topic=host');
+  await expect(page.getByLabel('Reason for Reaching Out')).toHaveValue('host');
+  const form = page.locator('#contact-form');
+  const height = await form.evaluate(el => el.getBoundingClientRect().height);
+  await page.getByRole('button', {name: 'Send Message'}).click();
+  const name = page.getByLabel('Your Name');
+  await expect(name).toBeFocused();
+  await expect(name).toHaveAccessibleDescription('Enter your name');
+  const tip = page.getByRole('tooltip').filter({ hasText: 'Enter your name' });
+  await expect(tip).toHaveCSS('position', 'absolute');
+  await expect(tip).toHaveCSS('background-color', 'rgb(255, 235, 241)');
+  await expect(tip).toHaveCSS('color', 'rgb(223, 0, 0)');
+  await checkPosition(name);
+  await page.clock.fastForward(3100);
+  await expect(tooltip).toBeHidden();
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  await expect(name).toHaveAccessibleDescription('Enter your name');
+  await page.getByRole('button', {name: 'Send Message'}).click();
+  await expect(tip).toBeVisible();
+  expect(await form.evaluate(el => el.getBoundingClientRect().height)).toBe(height);
+  await name.fill('Visitor');
+  await expect(tip).toBeHidden();
+  await expect(name).toHaveAttribute('aria-invalid', 'false');
+  const contactEmail = form.getByLabel('Email Address');
+  await contactEmail.focus();
+  await checkPosition(contactEmail);
+  await contactEmail.fill('unfinished');
+  await expect(contactEmail).toHaveAttribute('aria-invalid', 'true');
+  await contactEmail.fill('visitor@example.com');
+  await expect(tooltip).toBeHidden();
+  const reason = page.getByLabel('Reason for Reaching Out');
+  await reason.focus();
+  await reason.selectOption('');
+  await reason.blur();
+  await checkPosition(reason);
+  const message = page.getByRole('textbox', {name: 'Message'});
+  await message.focus();
+  await checkPosition(message);
+  await page.getByRole('textbox', {name: 'Message'}).fill('a'.repeat(2900));
+  await expect(page.locator('#message-count.near-limit')).toHaveText('2,900 / 3,000');
+  await page.goto('/');
+  const email = page.getByLabel('Newsletter email address');
+  const newsletter = page.locator('.subscribe');
+  const originalHeight = await newsletter.evaluate(el => el.getBoundingClientRect().height);
+  await email.fill('incomplete');
+  await email.blur();
+  await expect(email).toHaveAccessibleDescription('Enter a valid email address');
+  await checkPosition(email);
+  await expect(page.getByRole('tooltip')).toBeVisible();
+  expect(await newsletter.evaluate(el => el.getBoundingClientRect().height)).toBe(originalHeight);
+  await email.focus();
+  await email.press('Escape');
+  await expect(page.getByRole('tooltip')).toBeHidden();
+});
+
+test('past events reset to three and hide the toggle for smaller selections', async ({ page }) => {
+  const pastEvents = Array.from({length: 7}, (_, i) => ({
+    id: String(i), title: 'Meetup ' + i, location: i < 3 ? 'Pittsburgh, PA' : 'Bethesda, MD',
+    start: '2025-01-01T10:00:00Z', timeZone: 'America/New_York',
+  }));
+  await page.route('**/api/events?include=past', route => route.fulfill({json: {events: [], pastEvents}}));
+  await page.goto('/events');
+  const links = page.locator('.past-calendar a');
+  const toggle = page.getByRole('button', {name: /Show More|Show Less/});
+  await expect(links).toHaveCount(3);
+  await toggle.click();
+  await expect(links).toHaveCount(7);
+  await page.getByRole('button', { name: /Pennsylvania/ }).click();
+  await expect(links).toHaveCount(3);
+  await expect(toggle).toHaveCount(0);
+  await page.getByRole('button', { name: /All locations/ }).click();
+  await expect(links).toHaveCount(3);
+  await expect(toggle).toHaveText('Show More (4)');
+  await page.getByRole('button', { name: /Virginia/ }).click();
+  await expect(links).toHaveCount(0);
+  await expect(toggle).toHaveCount(0);
+});
+
+test('expired confirmations can request a fresh link without subscribing automatically', async ({ page }) => {
+  await page.route('**/api/subscribe/confirm', route => route.fulfill({status: 410, json: {message: 'Expired'}}));
+  await page.goto('/confirm#' + 'A'.repeat(100));
+  await page.getByRole('button', {name:'Confirm Subscription'}).click();
+  const email = page.getByLabel('Confirmation email address');
+  const resend = page.getByRole('button', {name:'Resend Confirmation'});
+  await resend.click();
+  await expect(email).toBeFocused();
+  await expect(page.getByRole('tooltip')).toBeVisible();
+  await email.fill('visitor@example.com');
+  await page.route('**/api/subscribe', route => route.fulfill({status: 429, json: {message:'Please wait a minute.'}}), {times:1});
+  await resend.click();
+  await expect(page.getByRole('alert')).toHaveText('Please wait a minute.');
+  await expect(email).toHaveValue('visitor@example.com');
+  await page.route('**/api/subscribe', route => route.fulfill({status: 202, json: {accepted:true}}));
+  const sent = page.waitForRequest('**/api/subscribe');
+  await resend.click();
+  const body = (await sent).postDataJSON();
+  expect(body.email).toBe('visitor@example.com');
+  expect(body).not.toHaveProperty('confirmation');
+  await expect(page.getByRole('status')).toContainText('Check your inbox');
+});
+
+test('calendar restores the selected row and expanded archive on both return paths', async ({ page }) => {
+  const pastEvents = Array.from({length: 15}, (_, i) => ({
+    id: i === 8 ? 'sample-past-1' : String(i), title: 'Event ' + i, location: 'Bethesda, MD',
+    start: '2025-01-01T10:00:00Z', timeZone: 'America/New_York',
+  }));
+  await page.route('**/api/events?include=past', route => route.fulfill({json: {events: [], pastEvents}}));
+  await page.goto('/events?location=MD');
+  await page.getByRole('button', {name: 'Show More (12)'}).click();
+  const row = page.locator('a[href="/events/sample-past-1?location=MD"]');
+  for (const browserBack of [false, true]) {
+    await row.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    const top = await row.evaluate(el => el.getBoundingClientRect().top);
+    await row.click();
+    await expect(page).toHaveURL(/sample-past-1/);
+    pastEvents.unshift({...pastEvents[0], id: 'new-' + browserBack});
+    if (browserBack) await page.goBack();
+    else await page.getByRole('link', {name:'Back to Events'}).click();
+    await expect(page).toHaveURL('/events?location=MD');
+    await expect(page.getByRole('button', {name:'Show Less'})).toBeVisible();
+    // Mobile WebKit rounds scroll offsets to whole CSS pixels.
+    await expect.poll(async () => Math.abs(await row.evaluate(el => el.getBoundingClientRect().top) - top)).toBeLessThanOrEqual(1);
+  }
+  await page.goto('/events');
+  await expect(page.getByRole('button', {name:/Show More/})).toBeVisible();
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+});
+
+test('poster and keyboard open the same event, filtered signup works independently', async ({ page }) => {
+  await page.goto('/');
+  const card = page.locator('.cards a').first();
+  await card.locator('.poster-art').click();
+  await expect(page).toHaveURL(/events\/sample-upcoming-1$/);
+  await expect(page.getByRole('heading', {name: 'What to Expect'})).toHaveCount(0);
+  await page.goto('/');
+  await card.press('Enter');
+  await expect(page).toHaveURL(/events\/sample-upcoming-1$/);
+  await page.route('**/api/events?include=past', route => route.fulfill({json:{events:[]}}));
+  await page.goto('/events?location=PA');
+  await expect(page.getByRole('button', {name:'Clear filters'})).toBeVisible();
+  await page.getByRole('link', {name:'Get Event Updates'}).click();
+  await expect(page.locator('#newsletter')).toBeInViewport();
+  await page.route('**/api/subscribe', route => route.fulfill({json:{accepted:true}}));
+  await page.locator('#newsletter input[type=email]').fill('visitor@example.com');
+  await page.getByRole('button', {name:'Subscribe', exact:true}).click();
+  await expect(page.locator('#newsletter [role=status]')).toContainText('Check your inbox');
 });

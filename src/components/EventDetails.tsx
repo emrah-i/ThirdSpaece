@@ -1,20 +1,10 @@
 import { createSignal, For, onMount, Show } from 'solid-js';
-import site from '../content/site.json';
-import { eventPageFromFeed, type EventPageData, type Feed, type Listing, type Organization } from '../shared/events';
-import { calendarLinks, directionLinks } from '../shared/calendar';
+import { locationQuery, selectedLocations, eventPageFromFeed, type EventPageData, type Feed, type Listing, type Organization } from '../shared/events';
+import { calendarLinks, mapLinks } from '../shared/calendar';
 import { EventMenu } from './EventMenu';
 import { Icon } from './Icon';
-import { Photo } from './Media';
-
-export function eventPhoto(title: string) {
-  if (/coffee|caf[eé]|brunch/i.test(title)) return 'cafe-friends';
-  if (/hack|cod(e|ing)/i.test(title)) return 'hackathon';
-  if (/workshop|class/i.test(title)) return 'workshop';
-  if (/career|fair|mentor/i.test(title)) return 'career-chat';
-  if (/chat|talk|speaker|panel/i.test(title)) return 'fireside-chat';
-  if (/social|outdoor|sunset/i.test(title)) return 'string-lights';
-  return 'networking-night';
-}
+import { EventLink } from './EventLink';
+import { EventPoster } from './EventPoster';
 
 export function EventInfo(props: { event: Listing; hideTime?: boolean }) {
   const date = () => new Date(props.event.start);
@@ -50,9 +40,23 @@ function Organizations(props: { items: Organization[] }) {
   </ul>;
 }
 
-export function EventDetails() {
-  const [data, setData] = createSignal<EventPageData>();
+export function EventDetails(props: { preview?: Listing }) {
+  const [back, setBack] = createSignal('/events');
+  function returnToCalendar(e: MouseEvent) {
+    if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || !document.referrer || history.length < 2) return;
+    const previous = new URL(document.referrer);
+    if (previous.origin === location.origin && previous.pathname === '/events') {
+      e.preventDefault();
+      history.back();
+    }
+  }
+  const preview = props.preview;
+  const [data, setData] = createSignal<EventPageData | undefined>(preview && {
+    status: 'ready', event: preview, past: !!preview.end && Date.parse(preview.end) <= Date.now(),
+  });
   onMount(async () => {
+    if (preview) return;
+    setBack('/events' + locationQuery(selectedLocations()));
     const value = document.getElementById('event-page-data')?.textContent;
     if (value) {
       setData(JSON.parse(value) as EventPageData);
@@ -81,13 +85,18 @@ export function EventDetails() {
   return <section class="inner">
     <div class="shell">
       <div class="event-actions">
-        <a href="/events" class="text-link event-back"><Icon name="arrow-left"/><span class="link-label">Back to Events</span></a>
+        <a href={back()} onClick={returnToCalendar} class="text-link event-back"><Icon name="arrow-left"/><span class="link-label">Back to Events</span></a>
         <Show when={detail()} keyed>{page => {
-          const href = page.event.url || site.calendarUrl;
-          return <Show when={!page.past && !page.event.registrationClosed && href}>
-            <a class="button luma-action" href={href}>
-              {!page.event.url ? 'Open Luma Calendar' : /^https:\/\/(www\.)?(luma\.com|lu\.ma)\//.test(href) ? 'Register on Luma' : 'Register'} <Icon name="external-link"/>
-            </a>
+          const href = page.event.url;
+          const luma = /^https:\/\/(www\.)?(luma\.com|lu\.ma)(?:[/?#]|$)/i.test(href);
+          const share = <EventLink id={page.event.id} title={page.event.title} disabled={!!preview}/>;
+          return <Show when={!page.past && !page.event.registrationClosed && href} fallback={share}>
+            <div class="registration-bar">
+              {share}
+              <a class="button luma-action" href={href} target={luma ? '_blank' : undefined} rel={luma ? 'noopener noreferrer' : undefined}>
+                {luma ? 'Register on Luma' : 'Register'} <Icon name="external-link"/>
+              </a>
+            </div>
           </Show>;
         }}</Show>
       </div>
@@ -121,7 +130,7 @@ export function EventDetails() {
             <div class="event-detail-body">
               <header class="event-detail-heading title-glow">
                 <h1>{event.title}</h1>
-                <Show when={summary}><p class="event-description" classList={{ 'event-summary': !!event.summary }}>{summary}</p></Show>
+                <Show when={summary}><p class="event-description">{summary}</p></Show>
               </header>
               <section class="event-detail-panel event-detail-facts">
                 <header class="event-facts-header">
@@ -131,21 +140,23 @@ export function EventDetails() {
                 <section class="event-fact">
                   <header>
                     <h3>Date and Time</h3>
-                    <Show when={!page.past}>
+                    <Show when={!page.past && event.start}>
                       <EventMenu label="Add to Calendar" links={calendarLinks(event)}/>
                     </Show>
                   </header>
-                  <time datetime={event.start}>
-                    <span>{day.format(date)}</span>
-                    <Show when={!event.allDay}><span class="event-fact-time">{clock.format(date)}</span></Show>
-                  </time>
+                  <Show when={event.start} fallback={<p>Date to be announced</p>}>
+                    <time datetime={event.start}>
+                      <span>{day.format(date)}</span>
+                      <Show when={!event.allDay}><span class="event-fact-time">{clock.format(date)}</span></Show>
+                    </time>
+                  </Show>
                 </section>
                 <Show when={event.location}>
                   <section class="event-fact">
                     <header>
                       <h3>Location</h3>
                       <Show when={physical}>
-                        <EventMenu label="Get Directions" links={directionLinks(event.location)}/>
+                        <EventMenu label="View on Map" links={mapLinks(event.location)}/>
                       </Show>
                     </header>
                     <p>{event.location}</p>
@@ -158,7 +169,13 @@ export function EventDetails() {
                   </section>
                 </Show>
               </section>
-              <Show when={event.agenda?.length}>
+              <Show when={!page.past && event.whatToExpect?.trim()}>
+                <section class="event-detail-panel">
+                  <h2>What to Expect</h2>
+                  <p class="whitespace-pre-wrap wrap-anywhere">{event.whatToExpect}</p>
+                </section>
+              </Show>
+              <Show when={event.start && event.agenda?.length}>
                 <section class="event-detail-panel">
                   <h2>Agenda</h2>
                   <ol class="event-agenda">
@@ -180,8 +197,7 @@ export function EventDetails() {
               </Show>
             </div>
             <div class="event-detail-media">
-              <Photo name={event.photo ?? eventPhoto(event.title)} class="event-detail-photo"
-                sizes="(min-width: 1064px) 400px, (min-width: 768px) 40vw, 100vw" eager decorative/>
+              <EventPoster event={event} detail/>
               <Show when={event.hosts?.length}>
                 <section class="event-detail-panel event-host">
                   <h2>Hosted By</h2>

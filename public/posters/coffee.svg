@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420">
+<g transform="translate(518 194) rotate(12) scale(.91)"><ellipse cy="108" rx="179" ry="39" fill="#492218"/>
+ <ellipse cy="98" rx="171" ry="32" fill="#fff1ce" stroke="#492218" stroke-width="7"/>
+ <path d="M113-26C221-82 216 74 99 64" fill="none" stroke="#492218" stroke-width="36"/>
+ <path d="M113-26C221-82 216 74 99 64" fill="none" stroke="#fff1ce" stroke-width="20"/>
+ <path d="M-135-48Q-132 108 0 108T135-48Z" stroke="#492218" stroke-width="8" fill="#fff1ce"/>
+ <ellipse cy="-48" rx="135" ry="45" fill="#fff1ce" stroke="#492218" stroke-width="8"/>
+ <ellipse cy="-42" rx="114" ry="32" fill="#492218"/>
+ <path d="M0-17C-127-71-8-76 0-47C11-76 127-71 0-17" fill="#e84924"/>
+ <path d="M-50-111q-29-20 0-44t0-43" fill="none" stroke="#492218" stroke-width="10" stroke-linecap="round"/>
+<path d="M-6-111q-29-20 0-44t0-43" fill="none" stroke="#492218" stroke-width="10" stroke-linecap="round"/>
+<path d="M38-111q-29-20 0-44t0-43" fill="none" stroke="#492218" stroke-width="10" stroke-linecap="round"/></g><g transform="translate(289 262) rotate(-10) scale(-1 1)"><ellipse cy="108" rx="179" ry="39" fill="#492218"/>
+ <ellipse cy="98" rx="171" ry="32" fill="#fff1ce" stroke="#492218" stroke-width="7"/>
+ <path d="M113-26C221-82 216 74 99 64" fill="none" stroke="#492218" stroke-width="36"/>
+ <path d="M113-26C221-82 216 74 99 64" fill="none" stroke="#e84924" stroke-width="20"/>
+ <path d="M-135-48Q-132 108 0 108T135-48Z" stroke="#492218" stroke-width="8" fill="#e84924"/>
+ <ellipse cy="-48" rx="135" ry="45" fill="#fff1ce" stroke="#492218" stroke-width="8"/>
+ <ellipse cy="-42" rx="114" ry="32" fill="#492218"/>
+ <path d="M0-17C-127-71-8-76 0-47C11-76 127-71 0-17" fill="#fff1ce"/>
+ <path d="M-50-111q-29-20 0-44t0-43" fill="none" stroke="#492218" stroke-width="10" stroke-linecap="round"/>
+<path d="M-6-111q-29-20 0-44t0-43" fill="none" stroke="#492218" stroke-width="10" stroke-linecap="round"/>
+<path d="M38-111q-29-20 0-44t0-43" fill="none" stroke="#492218" stroke-width="10" stroke-linecap="round"/></g><g transform="translate(88 105) scale(1)"><path fill="#e84924" d="M0-40Q3-3 40 0Q3 3 0 40Q-3 3-40 0Q-3-3 0-40Z"/></g><g transform="translate(726 146) scale(0.7)"><path fill="#492218" d="M0-40Q3-3 40 0Q3 3 0 40Q-3 3-40 0Q-3-3 0-40Z"/></g><g transform="translate(655 362) scale(0.7)"><path fill="#e84924" d="M0-40Q3-3 40 0Q3 3 0 40Q-3 3-40 0Q-3-3 0-40Z"/></g><g transform="translate(385 53) scale(0.4)"><path fill="#492218" d="M0-40Q3-3 40 0Q3 3 0 40Q-3 3-40 0Q-3-3 0-40Z"/></g>
+</svg>

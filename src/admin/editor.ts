@@ -32,11 +32,26 @@ export function instant(input: string, zone: string, allDay: boolean, end = fals
   }
 }
 
+export function savedTime(value: string, now = new Date()) {
+  const saved = new Date(value);
+  const day = saved.toDateString() === now.toDateString() ? '' : saved.toLocaleDateString('en-US', {
+    month: 'short', day: 'numeric', year: saved.getFullYear() === now.getFullYear() ? undefined : 'numeric',
+  }) + ' ';
+  return 'Saved ' + day + 'at ' + saved.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+}
+
+export function publicationTime(value: string, zone: string) {
+  return new Date(value).toLocaleString('en-US', {
+    dateStyle: 'medium', timeStyle: 'short', timeZone: zone,
+  }) + ' (' + zone + ')';
+}
+
 export function newEvent(): AdminEvent {
   return {
     title: '',
     summary: '',
     description: '',
+    whatToExpect: '',
     recap: '',
     photo: null,
     url: '',
@@ -67,8 +82,8 @@ export async function api<T = unknown>(path: string, data?: unknown, method = da
   });
   const result = (await response.json()) as T & { message?: string };
   if (!response.ok) {
-    if (response.status === 401 && path !== 'login') window.dispatchEvent(new Event('admin-expired'));
-    throw new Error(result.message || 'Could not complete the request.');
+    if (response.status === 401 && path !== 'login' && !path.startsWith('mfa/')) window.dispatchEvent(new Event('admin-expired'));
+    throw Object.assign(new Error(result.message || 'Could not complete the request.'), { status: response.status });
   }
   return result;
 }

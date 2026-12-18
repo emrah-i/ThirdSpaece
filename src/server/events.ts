@@ -7,7 +7,7 @@ export async function eventFeed(env: Env, includePast: boolean, id?: string): Pr
   const now = Date.now();
   try {
     const url = new URL('/rest/v1/events', env.SUPABASE_URL);
-    url.searchParams.set('select', 'id,title,location,url,start,end,timeZone,allDay,description,summary,photo,hosts,vendors,speakers,agenda,registrationClosed,recap,locationHidden,reminders');
+    url.searchParams.set('select', 'id,title,location,url,start,end,timeZone,allDay,description,summary,photo,hosts,vendors,speakers,agenda,registrationClosed,whatToExpect,recap,locationHidden,reminders');
     url.searchParams.set('order', 'start.asc,id.asc');
     if (id) url.searchParams.set('id', 'eq.' + id);
     if (!includePast) url.searchParams.set('end', 'gt.' + new Date(now).toISOString());

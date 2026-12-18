@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420">
+<defs><radialGradient id="glow"><stop stop-color="#f74014"/><stop offset="1" stop-color="#f74014" stop-opacity="0"/></radialGradient><linearGradient id="fire" x2="0" y2="1"><stop stop-color="#ffb439"/><stop offset="1" stop-color="#fb3013"/></linearGradient></defs>
+<ellipse cx="400" cy="230" rx="390" ry="245" fill="url(#glow)"/>
+<ellipse cx="400" cy="334" rx="138" ry="20" fill="none" stroke="#ff762e" stroke-width="2" opacity="1.00"/>
+<ellipse cx="400" cy="334" rx="165" ry="27" fill="none" stroke="#ff762e" stroke-width="2" opacity="0.92"/>
+<ellipse cx="400" cy="334" rx="192" ry="34" fill="none" stroke="#ff762e" stroke-width="2" opacity="0.83"/>
+<ellipse cx="400" cy="334" rx="219" ry="41" fill="none" stroke="#ff762e" stroke-width="2" opacity="0.74"/>
+<ellipse cx="400" cy="334" rx="246" ry="48" fill="none" stroke="#ff762e" stroke-width="2" opacity="0.66"/>
+<ellipse cx="400" cy="334" rx="273" ry="55" fill="none" stroke="#ff762e" stroke-width="2" opacity="0.57"/>
+<ellipse cx="400" cy="334" rx="300" ry="62" fill="none" stroke="#ff762e" stroke-width="2" opacity="0.49"/>
+<ellipse cx="400" cy="334" rx="327" ry="69" fill="none" stroke="#ff762e" stroke-width="2" opacity="0.40"/>
+<ellipse cx="400" cy="334" rx="354" ry="76" fill="none" stroke="#ff762e" stroke-width="2" opacity="0.32"/>
+<ellipse cx="400" cy="334" rx="381" ry="83" fill="none" stroke="#ff762e" stroke-width="2" opacity="0.23"/>
+<path fill="url(#fire)" d="M400 359C211 359 251 177 314 134Q292 216 351 208C310 120 434 73 390 4Q511 60 464 186Q521 176 515 115C582 254 534 359 400 359"/>
+<path fill="#ffdd88" d="M403 359C304 348 346 263 376 239Q370 290 401 275Q390 247 441 185C422 245 529 325 403 359"/>
+<g transform="translate(204 119) scale(0.525)"><path fill="#ff9542" d="M0-40Q3-3 40 0Q3 3 0 40Q-3 3-40 0Q-3-3 0-40Z"/></g><g transform="translate(606 72) scale(0.85)"><path fill="#ffeaac" d="M0-40Q3-3 40 0Q3 3 0 40Q-3 3-40 0Q-3-3 0-40Z"/></g><g transform="translate(557 163) scale(0.3)"><path fill="#ff9542" d="M0-40Q3-3 40 0Q3 3 0 40Q-3 3-40 0Q-3-3 0-40Z"/></g>
+</svg>

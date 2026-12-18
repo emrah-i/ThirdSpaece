@@ -1,5 +1,4 @@
 import { createEffect, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
-import { Newsletter } from '../components/Forms';
 import { Gallery, Photo } from '../components/Media';
 import { Icon } from '../components/Icon';
 import { Ribbon } from '../components/Ribbon';
@@ -9,7 +8,7 @@ import { audiences, heroTitles, mosaic, questions, values } from '../content/com
 function HeroTitle() {
   const [step, setStep] = createSignal(0);
   const [reduced, setReduced] = createSignal(true);
-  const current = () => step() % heroTitles.length;
+  const current = () => reduced() ? heroTitles.length - 1 : step() % heroTitles.length;
 
   onMount(() => {
     const preference = matchMedia('(prefers-reduced-motion: reduce)');
@@ -49,11 +48,11 @@ function Hero() {
       <header class="title-glow">
         <p class="eyebrow">A shared space in an individual world</p>
         <HeroTitle/>
-        <p class="lead">Coffee meetups, career nights, workshops and good company across DC, Maryland and Virginia.</p>
+        <p class="lead">Coffee meetups, career nights, workshops and good company across the DMV and PA. Rooted in Islamic values. Open to everyone.</p>
       </header>
       <div class="actions">
         <a href="#events" class="button"><Icon name="date"/>See Upcoming Events</a>
-        <a href="/contact" class="text-link"><span class="link-label">Host With Us</span> <Icon name="arrow-right"/></a>
+        <a href="/contact?topic=partnership" class="text-link"><span class="link-label">Partner With Us</span> <Icon name="arrow-right"/></a>
       </div>
     </div>
     <Gallery/>
@@ -65,6 +64,58 @@ function SectionIntro(props: { title: string; highlight: string; lead?: string }
     <h2>{props.title} <span class="text-space-blue">{props.highlight}</span></h2>
     {props.lead && <p class="lead">{props.lead}</p>}
   </header>;
+}
+
+function PhotoMosaic() {
+  let dialog!: HTMLDialogElement;
+  let trigger: HTMLButtonElement;
+  let touch: Touch | undefined;
+  const [index, setIndex] = createSignal<number>();
+  const move = (step: number) => setIndex(i => (i! + step + mosaic.length) % mosaic.length);
+  function close() {
+    if (dialog.getAnimations().some(animation => animation.effect?.getTiming().direction === 'reverse')) return;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return dialog.close();
+    const fade = dialog.animate({ opacity: [0, 1] }, { duration: 150, direction: 'reverse' });
+    fade.onfinish = () => dialog.close();
+  }
+
+  return <>
+    <div class="photo-mosaic">
+      <For each={mosaic}>{(name, i) => <button aria-haspopup="dialog" onClick={e => {
+        trigger = e.currentTarget;
+        setIndex(i());
+        dialog.showModal();
+      }}>
+        <Photo name={name} sizes="(max-width: 767px) 50vw, (max-width: 1264px) 33vw, 390px"/>
+      </button>}</For>
+    </div>
+    <dialog class="lightbox" ref={dialog} aria-label="Community photos"
+      onClose={() => { setIndex(undefined); trigger.focus({ preventScroll: true }); }}
+      onCancel={e => { e.preventDefault(); close(); }}
+      onClick={e => { if (e.target === dialog) close(); }}
+      onKeyDown={e => {
+        if (e.key === 'ArrowLeft') move(-1);
+        if (e.key === 'ArrowRight') move(1);
+      }}
+      onTouchStart={e => { touch = e.touches.length === 1 ? e.touches[0] : undefined; }}
+      onTouchEnd={e => {
+        if (!touch) return;
+        const dx = e.changedTouches[0].clientX - touch.clientX;
+        const dy = e.changedTouches[0].clientY - touch.clientY;
+        if (Math.abs(dx) > Math.max(45, Math.abs(dy))) move(dx < 0 ? 1 : -1);
+        touch = undefined;
+      }}>
+      <button aria-label="Close photos" onClick={close}><Icon name="close"/></button>
+      <Show when={index() !== undefined}>
+        <Photo name={mosaic[index()!]} sizes="100vw" eager/>
+        <div>
+          <button aria-label="Previous photo" onClick={() => move(-1)}><Icon name="arrow-left"/></button>
+          <span aria-live="polite">{index()! + 1} / {mosaic.length}</span>
+          <button aria-label="Next photo" onClick={() => move(1)}><Icon name="arrow-right"/></button>
+        </div>
+      </Show>
+    </dialog>
+  </>;
 }
 
 function toggleAnswer(event: MouseEvent) {
@@ -101,37 +152,34 @@ export default function Home() {
     <Hero/>
     <section class="shell block-space" id="events">
       <SectionIntro title="Upcoming" highlight="Events"
-        lead="Find your next coffee meetup, workshop or night out across DC, Maryland and Virginia."/>
+        lead="Find your next coffee meetup, workshop or night out across the DMV and PA"/>
+      <p class="mb-6 text-center text-silver">Coming solo? You’re always welcome.</p>
       <EventList preview/>
       <a class="text-link calendar-link" href="/events"><span class="link-label">Full Calendar</span> <Icon name="arrow-right"/></a>
     </section>
-    <Ribbon href="/events" message="Discover meetups, workshops and events in the DMV"/>
+    <Ribbon href="/events" message="Discover Community Events, Meetups & Workshops in the DMV and PA"/>
     <section class="shell block-space text-center" data-reveal>
       <SectionIntro title="At the Heart of" highlight="Third Spæce"
-        lead="Third Spæce is a place beyond home, school, and work to meet people, learn, and build friendships. Rooted in Islamic values, our events are open to everyone."/>
-      <h3 id="values">What We Value</h3>
+        lead="Third Spæce is a place beyond home, school, and work to meet people, learn, and build friendships"/>
+      <h3 id="values">What We <span class="text-space-blue">Value</span></h3>
       <ul class="badges" aria-labelledby="values">
         <For each={values}>{([name, icon]) => <li><Icon name={icon}/>{name}</li>}</For>
       </ul>
-      <h3 class="mt-9" id="welcome">Who We Welcome</h3>
+      <h3 class="mt-9" id="welcome">Who We <span class="text-space-blue">Welcome</span></h3>
       <ul class="badges" aria-labelledby="welcome">
         <For each={audiences}>{([name, icon]) => <li><Icon name={icon}/>{name}</li>}</For>
       </ul>
-      <a class="text-link mt-6" href="/about"><span class="link-label">Our Story</span> <Icon name="arrow-right"/></a>
+      <a class="text-link story-link mt-6" href="/about"><span class="link-label">Our Story</span> <Icon name="arrow-right"/></a>
     </section>
     <section class="shell block-space border-t border-charcoal" data-reveal>
       <SectionIntro title="Good Company," highlight="Great Conversations"
-        lead="A few moments from our coffee meetups, workshops and nights around the table."/>
-      <div class="photo-mosaic">
-        <For each={mosaic}>{name => <div>
-          <Photo name={name} sizes="(max-width: 767px) 50vw, (max-width: 1264px) 33vw, 390px"/>
-        </div>}</For>
-      </div>
+        lead="A few moments from our coffee meetups, workshops and nights around the table"/>
+      <PhotoMosaic/>
     </section>
-    <Ribbon href="/contact" message="Host or sponsor a community event in the DMV" downward/>
+    <Ribbon href="/events" message="Meet New People, Build Friendships & Find Your Community" downward/>
     <section class="shell faq block-space" id="faqs" data-reveal>
       <SectionIntro title="Frequently Asked" highlight="Questions"
-        lead="Everything you need to know before your first Third Spæce event."/>
+        lead="Everything you need to know before your first Third Spæce event"/>
       <div>
         <For each={questions}>{([question, answer], i) => <details>
           <summary onClick={toggleAnswer}>
@@ -144,8 +192,5 @@ export default function Home() {
         </details>}</For>
       </div>
     </section>
-    <div class="shell newsletter-section block-space border-t border-charcoal">
-      <Newsletter/>
-    </div>
   </>;
 }

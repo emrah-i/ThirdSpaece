@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 420">
+<defs><pattern id="grid" width="26" height="26" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="2" fill="#779cff"/></pattern></defs><rect x="0" y="0" width="800" height="420" rx="0" fill="url(#grid)"/>
+<g transform="translate(101 92) rotate(-13)"><rect x="0" y="0" width="264" height="320" rx="0" fill="#ff815f"/><path d="M20 60h225" stroke="#1724a8" stroke-width="13"/>
+<path d="M20 102h225" stroke="#1724a8" stroke-width="13"/>
+<path d="M20 144h225" stroke="#1724a8" stroke-width="13"/>
+<path d="M20 186h225" stroke="#1724a8" stroke-width="13"/>
+<path d="M20 228h225" stroke="#1724a8" stroke-width="13"/>
+<path d="M20 270h225" stroke="#1724a8" stroke-width="13"/></g>
+<g transform="translate(504 30) rotate(14)"><rect x="0" y="0" width="220" height="320" rx="0" fill="#e3ed3e"/><circle cx="110" cy="111" r="86" fill="#12287d"/><circle cx="110" cy="179" r="86" fill="#ff6149"/></g>
+<g transform="translate(258 44) rotate(-3)"><rect x="0" y="0" width="282" height="342" rx="0" fill="#fffbed"/><rect x="20" y="20" width="242" height="8" rx="0" fill="#192599"/><path fill="#2855ff" d="M22 123a118 79 0 0 1 236 0Z"/>
+<path fill="#ff7956" d="M22 195a118 79 0 0 1 236 0Z"/>
+<path fill="#10175b" d="M22 267a118 79 0 0 1 236 0Z"/><rect x="22" y="296" width="117" height="9" rx="0" fill="#1724a8"/><rect x="22" y="314" width="70" height="5" rx="0" fill="#1724a8"/></g>
+<g transform="translate(558 282) scale(2.375)"><path fill="#fe627d" d="M0-40Q3-3 40 0Q3 3 0 40Q-3 3-40 0Q-3-3 0-40Z"/></g>
+</svg>

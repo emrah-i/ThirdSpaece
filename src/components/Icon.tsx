@@ -32,6 +32,7 @@ import {
   faPlus,
   faRocket,
   faSeedling,
+  faShareNodes,
   faStore,
   faXmark,
 } from '@fortawesome/free-solid-svg-icons';
@@ -63,6 +64,7 @@ const icons = {
   comments: faComments,
   moon: faMoon,
   heart: faHeart,
+  share: faShareNodes,
   link: faLink,
   seedling: faSeedling,
   handshake: faHandshake,

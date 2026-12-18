@@ -26,7 +26,12 @@
 }
 .admin-auth,.admin-dialog form,.admin-editor,.admin-editor section,.admin main { display: grid; align-content: start; gap: 20px; min-width: 0; }
 .admin-auth { width: min(420px,100%); box-shadow: 0 20px 80px #0003; }
-.admin-auth img { margin-bottom: 18px; }
+.admin-auth > img:first-child { margin-bottom: 18px; }
+.admin-auth { grid-template-columns: minmax(0,1fr); }
+.admin-auth .admin-qr { justify-self:center; background:white; padding:8px; border-radius:8px; max-width:100%; height:auto; }
+.admin-auth summary { cursor:pointer; color:#75bdff; }
+.admin-auth code { display:block; margin-top:8px; overflow-wrap:anywhere; user-select:all; }
+.admin-auth input[name=code] { letter-spacing:.25em; font-variant-numeric:tabular-nums; }
 .admin-auth h1 { font-size: 2rem; }
 .admin aside { background: #090a0c; border-right: 1px solid var(--line); padding: 36px 18px; position: sticky; top: 0; height: 100svh; }
 .admin aside img { margin-left: 12px; }
@@ -46,12 +51,15 @@
 .admin-list { padding-block: 4px; }
 .admin-list > p { padding: 20px 0; }
 .admin-stats,.admin-grid { display:grid; gap:16px; grid-template-columns:repeat(2,minmax(0,1fr)); }
-.admin-stats { grid-template-columns:repeat(3,minmax(0,1fr)); margin: 8px 0 18px; }
+.admin-stats { grid-template-columns:repeat(4,minmax(0,1fr)); margin: 8px 0 18px; }
 .admin-stats button { text-align:left; color:#c7cdd6; }
 .admin-stats strong { display:block; font:700 2.6rem var(--font-display); color:white; margin-top: 12px; }
 .admin-stats button:first-child { background: linear-gradient(115deg,#0f3358,#102138); border-color:#164a7d; }
 .admin-status { color:#bdc4cf; background:#24272d; border-radius:30px; font-size:.8rem; padding:5px 12px; }
 .admin-status[data-status=Upcoming] { color:#86e2c2; background:#10342d; }
+.admin-status[data-status=Scheduled] { color:#add8ff; background:#102a42; }
+.admin-list .admin-secondary { display:inline-flex; align-items:center; gap:6px; font-size:.875rem; padding:6px 10px; }
+.admin-list .admin-secondary .icon { width:14px; }
 .admin-status[data-status=Draft] { color:#f1cc8a; background:#362b18; }
 .admin-tools button,.admin-secondary,.admin-link,.admin-name { min-height:38px; }
 .admin-tools button:not(.button,.admin-secondary),.admin-link { color:#80c2ff; padding:6px; font-weight:600; }
@@ -80,6 +88,7 @@
 .admin .upload input { position:absolute; inset:0; opacity:0; width:100%; cursor:pointer; }
 .admin-save { position:sticky; bottom:0; padding:14px; background:#0b0c0ef7; border-top:1px solid var(--line); z-index:2; }
 .admin-save .admin-tools { justify-content:flex-end; }
+.admin .draft-status { padding: 0; background: transparent; color: var(--muted); margin-right: auto; font-size: .875rem; }
 .admin-save p { margin-bottom:10px; }
 .admin-dialog { margin:auto; width:min(580px,94vw); max-height:90svh; color:white; }
 .admin-dialog::backdrop { background:#000b; }
@@ -100,7 +109,7 @@
 @media(max-width:560px) {
   .admin main { padding:18px 14px; }
   .admin-grid { grid-template-columns:minmax(0,1fr); }
-  .admin-stats { gap:6px; }
+  .admin-stats { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
   .admin-stats button { font-size:.82rem; padding:12px 9px; display:flex; flex-direction:column; justify-content:space-between; }
   .admin-stats strong { font-size:2rem; }
   .admin-line,.admin-tools { gap:6px; }
@@ -123,4 +132,22 @@
 @media(max-width:850px) {
   .admin-skeleton aside span { margin:0; width:40%; }
   .admin-skeleton aside span:not(:first-child) { display:none; }
+}
+
+.event-preview {
+  width: 100%; height: 100dvh; max-width: none; max-height: none;
+  background: black; color: white; overscroll-behavior: contain;
+}
+.event-preview[open] { display: flex; flex-direction: column; overflow: hidden; }
+.preview-tools {
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px;
+  padding: 12px; border-bottom: 1px solid #373737;
+}
+.preview-tools button { min-height: 44px; padding-inline: 12px; border-radius: 24px; }
+.preview-tools [aria-pressed=true] { background: var(--color-charcoal); color: #75bdff; }
+.preview-stage { flex: 1; min-height: 0; position: relative; overflow: hidden; background: #20242b; }
+.preview-stage iframe { position: absolute; left: 50%; translate: -50% 0; transform-origin: top center; }
+@media (max-width: 560px) {
+  .preview-tools strong { width: 100%; text-align: center; }
+  .preview-tools button { padding-inline: 8px; font-size: .875rem; }
 }

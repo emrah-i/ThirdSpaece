@@ -1,5 +1,5 @@
 import { Buffer } from 'node:buffer';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { directories, eventSchema, profiles } from '../shared/admin';
 import { emailAddress } from '../shared/forms';
@@ -16,20 +16,24 @@ const invalid = { message: 'Check your email and password or contact the adminis
 const expired = { message: 'Sign in again to continue.' };
 const directory = z.enum(directories);
 
-async function member(env: Env, token: string) {
-  const response = await fetch(env.SUPABASE_URL + '/rest/v1/event_admins?select=user_id&limit=1', {
+const pending = (req: FastifyRequest) => req.headers.cookie?.match(/(?:^|;\s*)ts_mfa=([\w.-]+)/)?.[1];
+type Factor = { id: string; status: string; factor_type: string; friendly_name?: string };
+const verified = (f: Factor) => f.status === 'verified';
+
+async function assurance(env: Env, token: string) {
+  const response = await fetch(env.SUPABASE_URL + '/rest/v1/rpc/admin_assurance', {
     headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY, Authorization: 'Bearer ' + token },
     signal: AbortSignal.timeout(15000),
     redirect: 'manual',
   });
   if (response.status === 401 || response.status === 403) return false;
   if (!response.ok) throw new Error('Membership unavailable');
-  return (await response.json<unknown[]>()).length === 1;
+  return response.json<unknown>();
 }
 
 export async function hasSession(env: Env, cookie?: string) {
   const token = readCookie(cookie);
-  return !!token && (await member(env, token));
+  return !!token && (await assurance(env, token)) === 'aal2';
 }
 
 export function adminRoutes(app: FastifyInstance, env: Env) {
@@ -49,11 +53,12 @@ export function adminRoutes(app: FastifyInstance, env: Env) {
     });
   }
 
-  function cookie(token = '', seconds = 0) {
+  function cookie(token = '', seconds = 0, partial = false) {
     return (
-      'ts_session=' +
+      (partial ? 'ts_mfa=' : 'ts_session=') +
       token +
-      '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' +
+      (partial ? '; Path=/api/admin' : '; Path=/') +
+      '; HttpOnly; SameSite=Strict; Max-Age=' +
       seconds +
       (production ? '; Secure' : '')
     );
@@ -64,7 +69,7 @@ export function adminRoutes(app: FastifyInstance, env: Env) {
     const { file } = req.params;
     if (!/^[a-f0-9-]{36}\.(jpg|png|webp)$/.test(file)) return reply.callNotFound();
     const path = '/storage/v1/object/authenticated/' + bucket + '/' + file;
-    const token = access(req);
+    const token = (await hasSession(env, req.headers.cookie)) ? access(req) : undefined;
     let response = await request(path, token);
     if (token && response.status === 401) response = await request(path);
     const type = response.headers.get('content-type')?.split(';')[0] || '';
@@ -99,13 +104,12 @@ export function adminRoutes(app: FastifyInstance, env: Env) {
           if (
             production &&
             (!env.RATE_LIMITER ||
-              !(await env.RATE_LIMITER.limit({ key: 'admin:' + req.headers['cf-connecting-ip'] })).success)
+              !(await env.RATE_LIMITER.limit({ key: req.routeOptions.url + ':' + req.headers['cf-connecting-ip'] })).success)
           )
             return reply.code(429).send({ message: 'Wait a minute before trying again.' });
           return;
         }
-        const token = access(req);
-        if (!token || !(await member(env, token)))
+        if (!(await hasSession(env, req.headers.cookie)))
           return reply.header('Set-Cookie', cookie()).code(401).send(expired);
       });
 
@@ -124,13 +128,77 @@ export function adminRoutes(app: FastifyInstance, env: Env) {
           password,
         });
         if (!response.ok) return reply.code(401).send(invalid);
-        const { access_token, expires_in } = await response.json<{ access_token: string; expires_in: number }>();
-        if (!access_token || !(await member(env, access_token))) return reply.code(403).send(invalid);
-        return reply.header('Set-Cookie', cookie(access_token, expires_in)).send({ ok: true });
+        const { access_token, user } = await response.json<{ access_token: string; user: { factors?: Factor[] } }>();
+        if (!access_token || (await assurance(env, access_token)) !== 'aal1') return reply.code(403).send(invalid);
+        const enrolled = user.factors?.some(verified) ?? false;
+        return reply.header('Set-Cookie', [cookie(), cookie(access_token, 300, true)]).send({ enrolled });
+      });
+
+      const mfa = {
+        ...open,
+        preHandler: async (req: FastifyRequest, reply: FastifyReply) => {
+          const token = pending(req);
+          if (!token || (await assurance(env, token)) !== 'aal1')
+            return reply.header('Set-Cookie', cookie('', 0, true)).code(401).send(expired);
+        },
+      };
+      const name = 'Third Spæce Admin';
+      async function factors(token: string) {
+        const res = await request('/auth/v1/user', token);
+        if (!res.ok) throw new Error('Factors unavailable');
+        return (await res.json<{ factors?: Factor[] }>()).factors ?? [];
+      }
+      admin.post('/mfa/enroll', mfa, async (req, reply) => {
+        const token = pending(req)!;
+        const list = await factors(token);
+        if (list.some(verified)) return reply.code(409).send(expired);
+        // Replace only an abandoned setup created by this portal.
+        for (const f of list) {
+          if (f.status === 'unverified' && f.factor_type === 'totp' && f.friendly_name === name) {
+            const removed = await request('/auth/v1/factors/' + f.id, token, 'DELETE');
+            if (!removed.ok) throw new Error('Could not restart setup');
+          }
+        }
+        const res = await request('/auth/v1/factors', token, 'POST', {
+          factor_type: 'totp', friendly_name: name, issuer: 'Third Spæce',
+        });
+        if (!res.ok) throw new Error('Enrollment unavailable');
+        const { totp } = await res.json<{ totp: { qr_code: string; secret: string } }>();
+        return { qr: totp.qr_code, secret: totp.secret };
+      });
+      async function activeFactor(token: string) {
+        const list = await factors(token);
+        const enrolled = list.some(verified);
+        return list.find(f => f.factor_type === 'totp' &&
+          (enrolled ? verified(f) : f.status === 'unverified' && f.friendly_name === name));
+      }
+      admin.post('/mfa/challenge', mfa, async (req, reply) => {
+        const token = pending(req)!;
+        const factor = await activeFactor(token);
+        if (!factor) return reply.code(409).send(expired);
+        const res = await request('/auth/v1/factors/' + factor.id + '/challenge', token, 'POST', {});
+        if (!res.ok) throw new Error('Challenge unavailable');
+        return { challenge: (await res.json<{ id: string }>()).id };
+      });
+      admin.post('/mfa/verify', mfa, async (req, reply) => {
+        const { challenge, code } = z.strictObject({
+          challenge: z.uuid(), code: z.string().regex(/^[0-9]{6}$/),
+        }).parse(req.body);
+        const token = pending(req)!;
+        const factor = await activeFactor(token);
+        if (!factor) return reply.code(409).send(expired);
+        const res = await request('/auth/v1/factors/' + factor.id + '/verify', token, 'POST', {
+          challenge_id: challenge, code,
+        });
+        if (!res.ok) return reply.code(400).send({ message: 'Invalid or expired code. Try a new code.' });
+        const { access_token, expires_in } = await res.json<{ access_token: string; expires_in: number }>();
+        if (!access_token || (await assurance(env, access_token)) !== 'aal2') return reply.code(403).send(expired);
+        return reply.header('Set-Cookie', [cookie('', 0, true), cookie(access_token, expires_in)]).send({ ok: true });
       });
       admin.post('/logout', open, async (req, reply) => {
-        reply.header('Set-Cookie', cookie());
-        if (access(req)) await request('/auth/v1/logout?scope=local', access(req), 'POST');
+        reply.header('Set-Cookie', [cookie(), cookie('', 0, true)]);
+        const token = access(req) || pending(req);
+        if (token) await request('/auth/v1/logout?scope=local', token, 'POST');
         return { ok: true };
       });
 
@@ -176,12 +244,15 @@ export function adminRoutes(app: FastifyInstance, env: Env) {
       });
       admin.post('/events', { bodyLimit: 256 * 1024 }, async (req, reply) => {
         const item = eventSchema.parse(req.body);
-        const res = await request('/rest/v1/rpc/save_event', access(req), 'POST', { item });
+        const { write_id = crypto.randomUUID(), from_schedule } = z.object({
+          write_id: z.uuid().optional(), from_schedule: z.boolean().optional(),
+        }).parse(req.body);
+        const res = await request('/rest/v1/rpc/save_event_versioned', access(req), 'POST', { item: { ...item, from_schedule }, write_id });
         if (res.status === 409)
           return reply.code(409).send({ message: 'Event or directory changed. Reload before saving.' });
         if (!res.ok)
           return reply.code(400).send({ message: 'Could not save. Check the event details and linked records.' });
-        return { id: await res.json<string>() };
+        return res.json<{ id: string; updated_at: string }>();
       });
       admin.post<{ Params: { kind: string } }>('/directory/:kind', async (req, reply) => {
         const kind = directory.parse(req.params.kind);

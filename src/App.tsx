@@ -3,7 +3,7 @@ import type { Route } from './shared/pages';
 import site from './content/site.json';
 import Home from './pages/Home';
 import { About, Contact, Events, Policies, Missing } from './pages/Supporting';
-import { Confirm } from './components/Forms';
+import { Confirm, Newsletter } from './components/Forms';
 import { Icon } from './components/Icon';
 import { EventDetails } from './components/EventDetails';
 
@@ -36,7 +36,7 @@ function Header(props: { path: Route }) {
         <nav id="primary-nav" aria-label="Main" classList={{open: open()}}>
           <For each={nav}>{([href, label]) => <a href={href} onClick={() => setOpen(false)} aria-current={props.path === href ? 'page' : undefined}><span class="link-label">{label}</span></a>}</For>
         </nav>
-        <a class="button join-link" href="/events" onClick={() => setOpen(false)}>Join Us <Icon name="arrow-right"/></a>
+        <a class="button join-link" href="/events" onClick={() => setOpen(false)}>Find Events <Icon name="arrow-right"/></a>
       </div>
     </div>
   </header>;
@@ -45,11 +45,16 @@ function Header(props: { path: Route }) {
 function Footer() {
   return <footer class="shell">
     <div class="footer-main">
-      <a href="/" class="w-fit" aria-label="Third Spæce home"><img src="/brand/primary.svg" width="118" height="60" alt="Third Spæce" loading="lazy"/></a>
+      <a href="/" class="w-fit" aria-label="Third Spæce home">
+        <picture>
+          <source media="(max-width: 940px)" srcset="/brand/wide.svg" width="184" height="31"/>
+          <img src="/brand/primary.svg" width="118" height="60" alt="Third Spæce" loading="lazy"/>
+        </picture>
+      </a>
       <nav class="footer-socials" aria-label="Social Media">
         <For each={socialIcons}>{icon => {
           const social = site.socials[icon];
-          return <a href={social.url} aria-label={social.label + ' ' + social.handle}>
+          return <a href={social.url} target="_blank" rel="noopener noreferrer" aria-label={social.label + ' ' + social.handle}>
             <Icon name={icon}/><span>{social.handle}</span>
           </a>;
         }}</For>
@@ -58,7 +63,7 @@ function Footer() {
     </div>
     <div class="footer-line text-silver">
       <span>© {new Date().getFullYear()} Third Spæce</span>
-      <div class="footer-legal"><a href="/terms">Terms</a><a href="/privacy">Privacy</a></div>
+      <div class="footer-legal"><a href="/privacy">Privacy</a><a href="/terms">Terms</a></div>
     </div>
   </footer>;
 }
@@ -83,7 +88,12 @@ export default function App(props: { path: Route }) {
     <Header path={props.path}/>
     <main id="main" tabindex="-1" class="atmosphere" classList={{
       'full-grain': ['/', '/events', '/event-detail', '/about', '/contact'].includes(props.path),
-    }}><Page path={props.path}/></main>
+    }}>
+      <Page path={props.path}/>
+      <div id="newsletter" tabindex="-1" class="shell newsletter-section block-space border-t border-charcoal">
+        <Newsletter/>
+      </div>
+    </main>
     <Footer/>
   </div>;
 }

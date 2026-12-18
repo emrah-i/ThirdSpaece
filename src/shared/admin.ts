@@ -45,6 +45,7 @@ export const eventSchema = z
       .regex(/^[a-zA-Z0-9_-]{1,100}$/)
       .optional(),
     updated_at: instant.optional(),
+    publish_at: instant.optional(),
     title: name,
     url: link,
     registrationClosed: z.boolean(),
@@ -65,10 +66,11 @@ export const eventSchema = z
       }, 'Choose a valid time zone.'),
     summary: z.string().trim().max(1000).nullable(),
     description: z.string().trim().max(30000),
+    whatToExpect: z.string().trim().max(5000).nullish(),
     recap: z.string().trim().max(30000).nullable(),
     photo: z.union([media, z.enum(Object.keys(photos))]).nullable(),
     agenda: z
-      .array(z.tuple([z.int().nonnegative(), name], z.string().trim().max(2000)).refine((a) => a.length <= 3))
+      .array(z.tuple([z.int().nonnegative(), z.string().trim().max(180)], z.string().trim().max(2000)).refine((a) => a.length <= 3))
       .max(100)
       .nullable(),
     reminders: z
@@ -85,6 +87,12 @@ export const eventSchema = z
   })
   .superRefine((e, ctx) => {
     const issue = (message: string) => ctx.addIssue({ code: 'custom', message });
+    if (e.publish_at && (!e.published || Date.parse(e.publish_at) <= Date.now()))
+      issue('Choose a future publication time.');
+    if (e.publish_at && e.start && Date.parse(e.publish_at) >= Date.parse(e.start))
+      issue('Schedule publication before the event starts.');
+    if (e.published && e.title.toLowerCase() === 'untitled event') issue('Enter an event title before publishing.');
+    if (e.published && e.agenda?.some(([, title]) => !title)) issue('Enter a title for each agenda activity.');
     if (e.published && (!e.description || !e.start || !e.end))
       issue('Enter a description, start and end before publishing.');
     if (e.published && !e.venue_id && !Object.values(e.address).some(Boolean))

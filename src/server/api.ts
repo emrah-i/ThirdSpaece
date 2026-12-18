@@ -5,7 +5,8 @@ import { emailAddress, isToken, readInquiry } from '../shared/forms';
 import { calendarFile } from './calendar';
 import { eventFeed } from './events';
 import { readToken } from './confirm';
-import { joinSegment, sendConfirmation, sendInquiry } from './resend';
+import { joinAudience, mailchimpServer } from './mailchimp';
+import { sendConfirmation, sendInquiry } from './resend';
 import type { Env } from './env';
 
 const offline = { message: 'We couldn’t confirm your request. Try again or email ' + site.email + '.' };
@@ -45,7 +46,7 @@ export function createApi(env: Env) {
       if (!local) {
         if (env.ENVIRONMENT !== 'production' || !site.turnstileSiteKey || !env.TURNSTILE_SECRET_KEY ||
           !env.RATE_LIMITER || !env.EMAIL_FROM || !env.RESEND_API_KEY ||
-          (action === 'inquiries' ? !env.LEAD_EMAIL : !env.CONFIRMATION_KEY || !env.RESEND_SEGMENT_ID)) {
+          (action === 'inquiries' ? !env.LEAD_EMAIL : !env.CONFIRMATION_KEY || !env.MAILCHIMP_AUDIENCE_ID || !mailchimpServer(env))) {
           return reply.code(503).send(offline);
         }
         const ip = req.headers['cf-connecting-ip'] || 'unknown';
@@ -95,7 +96,7 @@ export function createApi(env: Env) {
     if (isLocal(req)) return reply.send({ accepted: true, preview: true });
     const email = await readToken(token, env.CONFIRMATION_KEY!);
     if (!email) return reply.code(410).send({ message: 'Invalid or expired link.' });
-    const result = await joinSegment(env, email);
+    const result = await joinAudience(env, email);
     return reply.send({ accepted: true, unsubscribed: result === 'unsubscribed' });
   });
 

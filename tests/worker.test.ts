@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createApi } from '../src/server/api';
 import { issueToken, readToken } from '../src/server/confirm';
-import { joinSegment } from '../src/server/resend';
+import { joinAudience } from '../src/server/mailchimp';
 import type { Env } from '../src/server/env';
 import site from '../src/content/site.json';
 
@@ -9,7 +9,7 @@ const key = btoa('a'.repeat(32));
 const email = 'test+event@example.com';
 const env = {
   ENVIRONMENT: 'production', SUPABASE_URL: 'https://test.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'public', RATE_LIMITER: { limit: vi.fn() },
-  TURNSTILE_SECRET_KEY: 'test-only', RESEND_API_KEY: 'test-only', RESEND_SEGMENT_ID: 'events-id', CONFIRMATION_KEY: key,
+  TURNSTILE_SECRET_KEY: 'test-only', RESEND_API_KEY: 'test-only', MAILCHIMP_API_KEY: 'testonly-us12', MAILCHIMP_AUDIENCE_ID: 'events-id', CONFIRMATION_KEY: key,
   LEAD_EMAIL: 'team@example.com', EMAIL_FROM: 'sender@example.com',
 } as unknown as Env;
 const fetchMock = vi.fn();
@@ -59,25 +59,46 @@ it('only sends a confirmation before explicit opt-in and only creates the contac
   expect(body.html).toContain(site.url + '/confirm#' + confirmation);
   expect(body.html).not.toContain(email);
   verify('confirm');
-  fetchMock.mockResolvedValueOnce(new Response(null, {status:404})).mockResolvedValueOnce(Response.json({id:'person'}));
+  fetchMock.mockResolvedValueOnce(Response.json({status:'subscribed', tags:[]}))
+    .mockResolvedValueOnce(new Response(null, {status:204}));
   const result = await send('subscribe/confirm', {confirmation});
   expect(result.statusCode).toBe(200);
-  expect(await result.json()).toEqual({accepted:true, unsubscribed:false});
-  expect(JSON.parse(fetchMock.mock.calls[4][1].body)).toEqual({email, segments:[{id:'events-id'}]});
+  expect(result.json()).toEqual({accepted:true, unsubscribed:false});
+  const url = 'https://us12.api.mailchimp.com/3.0/lists/events-id/members/9e026f86fe725663efd553a7e76111c5';
+  const [member, put] = fetchMock.mock.calls[3];
+  expect(member).toBe(url);
+  expect(put.method).toBe('PUT');
+  expect(put.headers.Authorization).toBe('Bearer testonly-us12');
+  expect(JSON.parse(put.body)).toEqual({email_address:email, status_if_new:'subscribed'});
+  const [tags, post] = fetchMock.mock.calls[4];
+  expect(tags).toBe(url + '/tags');
+  expect(post.method).toBe('POST');
+  expect(JSON.parse(post.body)).toEqual({tags:[{name:'Third Spæce Events',status:'active'}]});
 });
 
-it('respects unsubscribes and duplicate signups without rewriting subscription preferences', async () => {
-  fetchMock.mockResolvedValueOnce(Response.json({id:'person', unsubscribed:true}));
-  expect(await joinSegment(env,email)).toBe('unsubscribed');
-  expect(fetchMock).toHaveBeenCalledOnce();
-  fetchMock.mockResolvedValueOnce(Response.json({id:'person', unsubscribed:false}))
-    .mockResolvedValueOnce(Response.json({data:[{id:'events-id'}]}));
-  expect(await joinSegment(env,email)).toBe('joined');
-  expect(fetchMock.mock.calls.every(([,init]) => init.method === 'GET')).toBe(true);
-  fetchMock.mockResolvedValueOnce(Response.json({id:'person', unsubscribed:false}))
-    .mockResolvedValueOnce(Response.json({data:[]})).mockResolvedValueOnce(Response.json({id:'person'}));
-  expect(await joinSegment(env,email)).toBe('joined');
-  expect(fetchMock.mock.calls.at(-1)?.[0]).toMatch(/person\/segments\/events-id$/);
+it('preserves unsubscribes and does not reapply an existing tag', async () => {
+  fetchMock.mockResolvedValueOnce(Response.json({status:'unsubscribed'}));
+  expect(await joinAudience(env,email)).toBe('unsubscribed');
+  fetchMock.mockResolvedValueOnce(Response.json({status:'subscribed',tags:[{name:'Third Spæce Events'}]}));
+  expect(await joinAudience(env,email)).toBe('joined');
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  for (const [,init] of fetchMock.mock.calls) expect(JSON.parse(init.body)).not.toHaveProperty('status');
+});
+
+it('does not report success for blocked contacts or Mailchimp failures', async () => {
+  vi.spyOn(console,'error').mockImplementation(() => {});
+  const confirmation = await issueToken(email,key);
+  for (const response of [Response.json({status:'cleaned'}), Response.json({status:'pending'}),
+    new Response(null,{status:401})]) {
+    verify('confirm');
+    fetchMock.mockResolvedValueOnce(response);
+    expect((await send('subscribe/confirm',{confirmation})).statusCode).toBe(503);
+  }
+  verify('confirm');
+  fetchMock.mockResolvedValueOnce(Response.json({status:'subscribed', tags:[]}))
+    .mockResolvedValueOnce(new Response(null,{status:429}));
+  expect((await send('subscribe/confirm',{confirmation})).statusCode).toBe(503);
+  expect(fetchMock).toHaveBeenCalledTimes(9);
 });
 
 it('rejects an expired confirmation without calling Resend', async () => {
@@ -125,6 +146,7 @@ it('rejects cross-origin, oversized, missing configuration, malformed and bot su
   expect((await send('subscribe',{email},env,{'Content-Type':'text/plain'})).statusCode).toBe(415);
   expect((await send('subscribe',{email:'a'.repeat(17000)})).statusCode).toBe(413);
   expect((await send('subscribe',{email},{...env, RESEND_API_KEY:undefined})).statusCode).toBe(503);
+  expect((await send('subscribe',{email},{...env, MAILCHIMP_API_KEY:undefined})).statusCode).toBe(503);
   expect((await send('subscribe',{email,token:''})).statusCode).toBe(403);
   expect((await send('subscribe',{email,website:'spam'})).statusCode).toBe(202);
   expect(fetchMock).not.toHaveBeenCalled();

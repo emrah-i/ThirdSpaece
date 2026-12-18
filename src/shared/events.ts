@@ -1,5 +1,16 @@
 import type { PhotoName } from '../content/community';
 
+export const regions = { PA: 'Pennsylvania', VA: 'Virginia', MD: 'Maryland', DC: 'DC' };
+
+export function selectedLocations() {
+  const codes = new URLSearchParams(location.search).get('location')?.toUpperCase().split(',');
+  return Object.keys(regions).filter(code => codes?.includes(code));
+}
+
+export function locationQuery(states: string[]) {
+  return states.length ? '?location=' + states.join(',') : '';
+}
+
 export type Organization = { name: string; logo?: string; socialUrl?: string };
 type Speaker = {
   name: string;
@@ -28,6 +39,7 @@ export type Listing = {
   speakers?: Speaker[];
   registrationClosed?: boolean;
   agenda?: [minutesAfterStart: number, activity: string, description?: string][];
+  whatToExpect?: string | null;
   recap?: string;
 };
 export type EventPageData =

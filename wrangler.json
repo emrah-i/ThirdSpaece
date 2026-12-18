@@ -39,7 +39,7 @@
         "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_uhnGAw2ylLEFowisokTBAg_1swmghJ4",
         "EMAIL_FROM": "Third Spæce <hello@thirdspaece.com>",
         "LEAD_EMAIL": "hello@thirdspaece.com",
-        "RESEND_SEGMENT_ID": ""
+        "MAILCHIMP_AUDIENCE_ID": "86036915a6"
       },
       "ratelimits": [
         { "name": "RATE_LIMITER", "namespace_id": "1004", "simple": { "limit": 10, "period": 60 } }

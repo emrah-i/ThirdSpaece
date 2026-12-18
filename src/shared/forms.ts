@@ -7,6 +7,7 @@ export const topics = {
   accessibility: 'Accessibility or Accommodations',
   suggestion: 'Suggest an Event',
   venue: 'Offer a Venue',
+  partnership: 'Partnership Inquiry',
   host: 'Host an Event',
   collaboration: 'Collaborate on a Project',
   sponsorship: 'Sponsor a Gathering',

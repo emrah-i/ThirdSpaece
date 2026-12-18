@@ -100,6 +100,7 @@ export function EventDialog(props: {
         </For>
         <p>{e.summary}</p>
         <p>{e.description}</p>
+        <p>{e.whatToExpect}</p>
         <p>{e.recap}</p>
         <For each={e.agenda}>
           {(row) => (

@@ -8,9 +8,9 @@ import { InquiryForm } from '../components/Forms';
 export function Events() {
   return <section class="inner">
     <div class="shell">
-      <header class="page-intro title-glow">
-        <h1>Events in the DMV</h1>
-        <p class="lead">Find coffee meetups, workshops and more across DC, Maryland and Virginia.</p>
+      <header class="page-intro title-glow events-intro">
+        <h1>Events in the <span class="text-space-blue">DMV and PA</span></h1>
+        <p class="lead">Find coffee meetups, workshops and more across the DMV and PA</p>
       </header>
       <EventList/>
     </div>
@@ -29,12 +29,11 @@ export function About() {
       <div class="mission-story">
         <header class="page-intro title-glow">
           <h1>A Shared Space in an <span class="text-space-blue">Individual World</span></h1>
-          <p class="lead">Third Spæce brings people together across DC, Maryland and Virginia through shared experiences, meaningful conversations and good company.</p>
         </header>
         <p>Home is your first place. Work or school is your second. A third place is somewhere you can show up without an agenda, meet someone new and eventually become a familiar face.</p>
         <p>We created Third Spæce because making friends as an adult shouldn’t feel so complicated. Sometimes all it takes is a shared table, a thoughtful conversation or something interesting to work on together.</p>
         <p>From coffee meetups and career nights to workshops and hackathons, we create opportunities for people from different walks of life to connect, learn and grow together.</p>
-        <p>Inspired by Islam’s emphasis on hospitality and community, we welcome people of all backgrounds.</p>
+        <p><strong>Islam teaches us to honor our guests and care for our neighbors. At Third Spæce, that can be as simple as greeting someone who arrives alone and inviting them into the conversation. We welcome people of all faiths and backgrounds.</strong></p>
         <p>Whether you’ve just moved to the area or lived here your whole life, there’s a seat for you.</p>
         <a href="/events" class="button">Explore Events <Icon name="arrow-right"/></a>
       </div>
@@ -55,9 +54,8 @@ export function Contact() {
   return <section class="inner">
     <div class="shell inquiry-page">
       <header class="page-intro title-glow">
-        <h1>Say Hello</h1>
-        <p class="lead">Ask about an event, suggest a meetup or work with us on a gathering in the DMV.</p>
-        <a href={'mailto:' + site.email} class="text-link mt-2"><span class="link-label">{site.email}</span> <Icon name="arrow-right"/></a>
+        <h1>Connect With <span class="text-space-blue">Us</span></h1>
+        <p class="lead">Ask about an event, suggest a meetup, or work with us on a gathering</p>
       </header>
       <InquiryForm/>
     </div>
@@ -65,11 +63,11 @@ export function Contact() {
 }
 
 const privacy = [
-  ['Event Updates', 'When you sign up, we send a confirmation link to the email address you provide. The link expires after 24 hours. Once you confirm, we use Resend Contacts to manage event announcements. You can unsubscribe using the link in any announcement.'],
+  ['Event Updates', 'When you sign up, we use Resend to send a confirmation link to the email address you provide. The link expires after 24 hours. After you confirm, we share your email address with Mailchimp to send a welcome email and event announcements. The unsubscribe link in each email stops all marketing emails from this audience.'],
   ['Messages', 'When you contact us, we use your name, email address, message, inquiry type and any organization you provide to respond. Resend delivers your message to our inbox and sends you a receipt. Inquiries do not sign you up for announcements.'],
   ['Events on Luma', 'Luma manages event registration, tickets, payments and waitlists. Information you submit on Luma is handled under its privacy policy. We may receive registration details as event organizers.'],
   ['Website Services', 'Cloudflare hosts this website. We use Turnstile and request limits to reduce spam. Cloudflare may process network and browser information for these purposes. When enabled, Cloudflare Web Analytics helps us understand page visits and performance.'],
-  ['Your Choices', 'We keep correspondence as needed to handle inquiries. Subscription records and unsubscribe preferences are kept in Resend to manage delivery and respect your choices. Contact us to ask about, correct or delete information you have shared.'],
+  ['Your Choices', 'We keep correspondence as needed to handle inquiries. Subscription records and unsubscribe preferences are kept in Mailchimp to manage delivery and respect your choices. Contact us to ask about, correct or delete information you have shared.'],
 ];
 const terms = [
   ['Using the Site', 'Use this website to explore Third Spæce gatherings or get in touch. Please provide accurate information and use an email address you control. Do not use forms to send spam or disrupt the site.'],

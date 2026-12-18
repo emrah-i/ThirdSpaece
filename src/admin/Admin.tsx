@@ -1,9 +1,11 @@
+import { EventLink } from '../components/EventLink';
+import { EventPreview } from './EventPreview';
 import { editorPath, isEditor, login, paths, returnPath, tabFor } from '../shared/adminRoutes';
 import { EventDialog, type EventAction } from './EventDialog';
 import { createEffect, createSignal, For, Match, onCleanup, onMount, Show, Switch } from 'solid-js';
 import { Icon } from '../components/Icon';
 import type { AdminEvent, Directory, RecordItem, Workspace } from '../shared/admin';
-import { api, labels, linked, newEvent } from './editor';
+import { api, labels, linked, newEvent, publicationTime } from './editor';
 import { ProfileDialog, type ProfileEdit } from './Fields';
 import { EventEditor } from './EventEditor';
 import './admin.css';
@@ -24,38 +26,75 @@ const Logo = () => <img src="/brand/wide.svg" width="172" height="29" alt="Third
 function SignIn(props: { onSuccess: () => void | Promise<void> }) {
   const [message, setMessage] = createSignal('');
   const [busy, setBusy] = createSignal(false);
+  const [step, setStep] = createSignal<{ qr?: string; secret?: string }>();
+  let code: HTMLInputElement | undefined;
   async function submit(e: SubmitEvent & { currentTarget: HTMLFormElement }) {
     e.preventDefault();
-    const data = Object.fromEntries(new FormData(e.currentTarget));
+    if (busy()) return;
     setBusy(true);
     setMessage('');
     try {
-      await api('login', data);
+      if (!step()) {
+        const data = Object.fromEntries(new FormData(e.currentTarget));
+        const { enrolled } = await api<{ enrolled: boolean }>('login', data);
+        setStep(enrolled ? {} : await api<{ qr: string; secret: string }>('mfa/enroll', {}));
+        code?.focus({ preventScroll: true });
+        return;
+      }
+      const value = code!.value;
+      const { challenge } = await api<{ challenge: string }>('mfa/challenge', {});
+      await api('mfa/verify', { challenge, code: value });
       await props.onSuccess();
     } catch (err) {
       setMessage((err as Error).message);
+      code?.select();
     } finally {
       setBusy(false);
     }
   }
+  async function back() {
+    setBusy(true);
+    setMessage('');
+    try {
+      await api('logout', {});
+    } catch (err) {
+      setMessage((err as Error).message);
+    } finally {
+      setStep(undefined);
+      setBusy(false);
+    }
+  }
   return (
-    <form onSubmit={submit} class="admin-auth">
+    <form onSubmit={submit} class="admin-auth" aria-busy={busy()}>
       <Logo />
-      <h1>Admin Sign In</h1>
-      <label>
-        Email address
-        <input type="email" name="email" required autocomplete="username" />
-      </label>
-      <label>
-        Password
-        <input type="password" required name="password" autocomplete="current-password" />
-      </label>
-      <Show when={message()}>
-        <p role="alert">{message()}</p>
+      <Show when={step()} fallback={<>
+        <h1>Admin Sign In</h1>
+        <label>Email address<input type="email" name="email" required autocomplete="username" /></label>
+        <label>Password<input type="password" required name="password" autocomplete="current-password" /></label>
+      </>}>
+        <h1>{step()?.qr ? 'Set Up Two-Factor Authentication' : 'Verify Your Identity'}</h1>
+        <Show when={step()?.qr} fallback={<p>Enter the six-digit code from your authenticator app.</p>}>
+          {(qr) => <>
+            <p>Scan this QR code with Google Authenticator, Microsoft Authenticator or 1Password. Then enter the six-digit code.</p>
+            <img class="admin-qr" width="192" height="192" alt="Authenticator setup QR code"
+              src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(qr())} />
+            <details><summary>Enter a setup key instead</summary><code>{step()?.secret}</code></details>
+          </>}
+        </Show>
+        <label>Verification code
+          <input ref={code} name="code" required inputmode="numeric" autocomplete="one-time-code"
+            pattern="[0-9]{6}" placeholder="000000" onInput={e => {
+              e.currentTarget.value = e.currentTarget.value.replace(/\s/g, '');
+            }} />
+        </label>
       </Show>
+      <Show when={message()}><p role="alert">{message()}</p></Show>
       <button class="button" disabled={busy()}>
-        Sign In
+        {busy() ? 'Checking…' : step() ? 'Verify' : 'Sign In'}
       </button>
+      <Show when={step()}>
+        <button type="button" disabled={busy()} onClick={back}>Back to Sign In</button>
+      </Show>
     </form>
   );
 }
@@ -79,6 +118,7 @@ function Skeleton() {
               <span />
               <span />
               <span />
+              <span />
             </div>
           </Show>
           <For each={[1, 2, 3, 4]}>{() => <span />}</For>
@@ -93,19 +133,23 @@ export default function Admin() {
   const [loading, setLoading] = createSignal(location.pathname !== login);
   const [now, setNow] = createSignal(Date.now());
   createEffect(() => {
-    const ends = workspace()
-      ?.events.map((e) => Date.parse(e.end || ''))
-      .filter((end) => end > now());
-    if (!ends?.length) return;
+    const deadlines = workspace()
+      ?.events.flatMap((e) => [Date.parse(e.end || ''), Date.parse(e.publish_at || '')])
+      .filter((time) => time > now());
+    if (!deadlines?.length) return;
     const timer = window.setTimeout(
       () => setNow(Date.now()),
-      Math.min(2147483647, Math.min(...ends) - Date.now() + 1)
+      Math.min(2147483647, Math.min(...deadlines) - Date.now() + 1)
     );
     onCleanup(() => window.clearTimeout(timer));
   });
   const ended = (e: AdminEvent) => !!e.end && Date.parse(e.end) <= now();
-  const status = (e: AdminEvent) =>
-    e.archived_at ? 'Archived' : !e.published ? 'Draft' : ended(e) ? 'Past' : 'Upcoming';
+  function status(e: AdminEvent) {
+    if (e.archived_at) return 'Archived';
+    if (!e.published) return 'Draft';
+    if (e.publish_at && Date.parse(e.publish_at) > now()) return 'Scheduled';
+    return ended(e) ? 'Past' : 'Upcoming';
+  }
   const [selection, setSelection] = createSignal<EventAction>();
   const [tab, setTab] = createSignal<Tab>('dashboard');
   const [menu, setMenu] = createSignal(false);
@@ -118,7 +162,9 @@ export default function Admin() {
   const [error, setError] = createSignal('');
   const data = () => workspace()!;
   const directory = () => tab() as Directory;
+  let editorUrl = location.pathname;
   function show(path: string, filter = 'All') {
+    editorUrl = path;
     const next = tabFor(path) ?? 'dashboard';
     setSelection(undefined);
     setTab(next);
@@ -146,21 +192,29 @@ export default function Admin() {
                 updated_at: undefined,
                 seed_key: null,
                 published: false,
+                publish_at: null,
                 title: row.title + ' (copy)',
               }
         );
     }
     window.scrollTo(0, 0);
   }
+  let guard: (() => Promise<boolean>) | undefined;
   let navigation = 0;
   async function go(path: string, pop = false, filter = 'All') {
     const current = ++navigation;
     try {
       await api('session');
       if (current !== navigation || !workspace()) return;
+      if (guard && !await guard()) {
+        if (pop) history.pushState(null, '', editorUrl);
+        return;
+      }
+      if (current !== navigation || !workspace()) return;
       if (!pop && location.pathname !== path) history.pushState(null, '', path);
       show(path, filter);
     } catch (err) {
+      if (pop && event()) history.pushState(null, '', editorUrl);
       if (workspace() && !locked()) setError((err as Error).message);
     }
   }
@@ -227,12 +281,17 @@ export default function Admin() {
     window.removeEventListener('popstate', back);
     window.removeEventListener('pageshow', resumed);
   });
+  const [signingOut, setSigningOut] = createSignal(false);
   async function logout() {
+    if (signingOut() || (guard && !await guard())) return;
+    setSigningOut(true);
     try {
       await api('logout', {});
       leave();
     } catch {
       setError('Could not sign out. Try again.');
+    } finally {
+      setSigningOut(false);
     }
   }
   function openAction(trigger: HTMLButtonElement, event: AdminEvent, action: EventAction['action']) {
@@ -312,6 +371,9 @@ export default function Admin() {
                     : 'Date pending'}
                   {e.seed_key ? ' · Sample' : ''}
                 </p>
+                <Show when={status(e) === 'Scheduled'}>
+                  <p>Publishes {publicationTime(e.publish_at!, e.timeZone)}</p>
+                </Show>
               </div>
               <span class="admin-status" data-status={status(e)}>
                 {status(e)}
@@ -326,6 +388,12 @@ export default function Admin() {
                     </>
                   }
                 >
+                  <Show when={status(e) === 'Upcoming' || status(e) === 'Past'}>
+                    <EventLink id={e.id!}/>
+                  </Show>
+                  <Show when={!e.published || !ended(e)}>
+                    <EventPreview event={() => e} workspace={data()} />
+                  </Show>
                   <button onClick={() => edit(e)}>Edit</button>
                   <button onClick={() => go('/admin/events/' + e.id + '/duplicate')}>Duplicate</button>
                 </Show>
@@ -387,7 +455,7 @@ export default function Admin() {
               </button>
             </nav>
           </aside>
-          <main>
+          <main inert={signingOut()}>
             <Show when={error()}>
               <p role="alert">{error()}</p>
             </Show>
@@ -399,6 +467,13 @@ export default function Admin() {
                 {(initial) => (
                   <EventEditor
                     initial={initial}
+                    scheduled={status(initial) === 'Scheduled'}
+                    locked={locked()}
+                    guard={check => { guard = check; }}
+                    draftSaved={draft => {
+                      editorUrl = '/admin/events/' + draft.id + '/edit';
+                      setWorkspace({ ...data(), events: [...data().events.filter(row => row.id !== draft.id), draft] });
+                    }}
                     workspace={data()}
                     close={() => navigate('events')}
                     edit={setProfile}
@@ -452,7 +527,7 @@ export default function Admin() {
                           value={filter()}
                           onChange={(e) => setFilter(e.currentTarget.value)}
                         >
-                          <For each={['All', 'Upcoming', 'Draft', 'Past']}>
+                          <For each={['All', 'Upcoming', 'Scheduled', 'Draft', 'Past']}>
                             {(s) => <option selected={s === filter()}>{s}</option>}
                           </For>
                         </select>
@@ -461,7 +536,7 @@ export default function Admin() {
                   }
                 >
                   <div class="admin-stats">
-                    <For each={['Upcoming', 'Draft', 'Past']}>
+                    <For each={['Upcoming', 'Scheduled', 'Draft', 'Past']}>
                       {(s) => (
                         <button
                           onClick={() => {
@@ -549,7 +624,7 @@ export default function Admin() {
               aria-label="Session expired"
               onCancel={(e) => e.preventDefault()}
             >
-              <p>Session expired. Sign in again to keep your edits, then retry saving.</p>
+              <p>Session expired. Sign in again to keep your edits. Draft saving will resume automatically.</p>
               <SignIn
                 onSuccess={() => {
                   setLocked(false);
