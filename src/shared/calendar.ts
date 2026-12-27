@@ -1,8 +1,8 @@
-import site from '../content/site.json';
-import type { Listing } from './events';
+import { dayTimes, eventDays } from './days';
+import { eventUrl, type Listing } from './events';
 
-export function calendarFields(event: Listing) {
-  const url = event.url || site.url + '/events/' + event.id;
+export function calendarFields(event: Listing, origin?: string) {
+  const url = event.url || eventUrl(event.slug || event.id, origin);
   const description = [event.summary, event.description, url].filter(Boolean).join('\n\n');
   const localDate = new Intl.DateTimeFormat('sv-SE', { timeZone: event.timeZone });
   const date = (value: string) => event.allDay ? localDate.format(new Date(value)) : value;
@@ -10,7 +10,10 @@ export function calendarFields(event: Listing) {
 }
 
 export function calendarLinks(event: Listing) {
-  const { description, start, end } = calendarFields(event);
+  const { start, end, ...fields } = calendarFields(event);
+  // These links can only add one entry, so the daily times go in its description.
+  const schedule = eventDays(event).map(day => dayTimes(day, event.timeZone)).join('\n');
+  const description = [schedule, fields.description].filter(Boolean).join('\n\n');
   const google = new URLSearchParams({
     action: 'TEMPLATE', text: event.title, location: event.location, details: description,
     dates: [start, end].map(value => value.replace(/[-:]|\.\d{3}/g, '')).join('/'), ctz: event.timeZone,
@@ -22,7 +25,7 @@ export function calendarLinks(event: Listing) {
   return [
     { label: 'Google Calendar', href: 'https://calendar.google.com/calendar/render?' + google },
     { label: 'Outlook Calendar', href: 'https://outlook.live.com/calendar/0/deeplink/compose?' + outlook },
-    { label: 'Apple Calendar / Download .ics', href: '/api/events/' + event.id + '/calendar.ics', download: true },
+    { label: 'Apple Calendar / Download .ics', href: '/api/events/' + (event.slug || event.id) + '/calendar.ics', download: true },
   ];
 }
 

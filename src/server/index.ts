@@ -16,6 +16,8 @@ const handler = httpServerHandler({ port: 3000 });
 
 async function eventPage(url: URL, env: WorkerEnv, id: string) {
   const page = eventPageFromFeed(await eventFeed(env, true, id), id);
+  if (page.status === 'ready' && page.event.slug && page.event.slug !== id)
+    return new Response(null, { status: 308, headers: { Location: '/events/' + page.event.slug + url.search } });
   const shell = await env.ASSETS.fetch(new URL('/event-detail', url.href));
   if (!shell.ok) return new Response('Event page unavailable.', { status: 503 });
   const headers = new Headers(shell.headers);
@@ -26,7 +28,8 @@ async function eventPage(url: URL, env: WorkerEnv, id: string) {
 
   const status = page.status === 'ready' ? 200 : page.status === 'missing' ? 404 : 503;
   const title = (page.status === 'ready' ? page.event.title : page.status === 'missing' ? 'Event Not Found' : 'Event Unavailable') + ' | Third Spæce';
-  const canonical = new URL(url.pathname, site.url).href;
+  const local = env.ENVIRONMENT === 'staging' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  const canonical = new URL(url.pathname, local ? url.origin : site.url).href;
   const data = JSON.stringify(page).replaceAll('<', '\\u003c');
   return new HTMLRewriter()
     .on('#event-page-data', { element: element => { element.setInnerContent(data, { html: true }); } })
@@ -54,6 +57,10 @@ export default {
         const shell = await env.ASSETS.fetch(new URL('/admin', url));
         const result = new Response(shell.body, shell);
         for (const [key,value] of Object.entries(headers)) result.headers.set(key,value);
+        // Only the portal uploads to Post for Me, so public pages keep the stricter policy.
+        const policy = result.headers.get('Content-Security-Policy');
+        if (policy && env.POST_FOR_ME_UPLOAD_ORIGIN)
+          result.headers.set('Content-Security-Policy', policy.replace("connect-src 'self'", "connect-src 'self' " + env.POST_FOR_ME_UPLOAD_ORIGIN));
         return result;
       } catch {
         return new Response('Admin service unavailable. Try again.', {status:503, headers});

@@ -1,10 +1,21 @@
 import { Buffer } from 'node:buffer';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { directories, eventSchema, profiles } from '../shared/admin';
+import { asTemplate, directories, eventSchema, profiles } from '../shared/admin';
+import { countGuests, type GuestMarks } from '../shared/attendance';
 import { emailAddress } from '../shared/forms';
+import { withSocialLinks } from '../shared/socials';
 import site from '../content/site.json';
 import type { Env } from './env';
+import { attendanceRoutes } from './attendance';
+import { staffRoutes } from './staff';
+import { subscriberRoutes } from './subscribers';
+import { MailchimpError } from './mailchimp';
+import { PostForMeError } from './postforme';
+import { socialRoutes } from './social';
+import { sendInvite } from './resend';
+import { forbidden, Forbidden, membership, needs, requirePermissions, sessionOf, setSession, type Needs } from './access';
+import { areas, can, type Area, type Permission } from '../shared/permissions';
 
 const bucket = 'event-media';
 const formats = ['image/jpeg', 'image/png', 'image/webp'];
@@ -15,21 +26,16 @@ const access = (req: FastifyRequest) => readCookie(req.headers.cookie);
 const invalid = { message: 'Check your email and password or contact the administrator.' };
 const expired = { message: 'Sign in again to continue.' };
 const directory = z.enum(directories);
+const uploads = areas.filter(name => name !== 'attendees' && name !== 'subscribers' && name !== 'social').flatMap((name): Permission[] => [`${name}.create`, `${name}.update`]);
+const saving = (name: Area) => (req: { body?: { id?: string } }): Needs => `${name}.${req.body?.id ? 'update' : 'create'}`;
+// Unknown areas fall through to the handler, which answers 404.
+const area = (req: { params: { kind: string } }) => areas.find(name => name === req.params.kind);
 
 const pending = (req: FastifyRequest) => req.headers.cookie?.match(/(?:^|;\s*)ts_mfa=([\w.-]+)/)?.[1];
 type Factor = { id: string; status: string; factor_type: string; friendly_name?: string };
 const verified = (f: Factor) => f.status === 'verified';
 
-async function assurance(env: Env, token: string) {
-  const response = await fetch(env.SUPABASE_URL + '/rest/v1/rpc/admin_assurance', {
-    headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY, Authorization: 'Bearer ' + token },
-    signal: AbortSignal.timeout(15000),
-    redirect: 'manual',
-  });
-  if (response.status === 401 || response.status === 403) return false;
-  if (!response.ok) throw new Error('Membership unavailable');
-  return response.json<unknown>();
-}
+const assurance = async (env: Env, token: string) => (await membership(env, token))?.assurance;
 
 export async function hasSession(env: Env, cookie?: string) {
   const token = readCookie(cookie);
@@ -38,8 +44,8 @@ export async function hasSession(env: Env, cookie?: string) {
 
 export function adminRoutes(app: FastifyInstance, env: Env) {
   const production = env.ENVIRONMENT === 'production';
-  function request(path: string, token?: string, method = 'GET', data?: unknown, type = 'application/json') {
-    return fetch(env.SUPABASE_URL + path, {
+  async function request(path: string, token?: string, method = 'GET', data?: unknown, type = 'application/json') {
+    const response = await fetch(env.SUPABASE_URL + path, {
       method,
       headers: {
         apikey: env.SUPABASE_PUBLISHABLE_KEY,
@@ -51,6 +57,9 @@ export function adminRoutes(app: FastifyInstance, env: Env) {
       signal: AbortSignal.timeout(15000),
       redirect: 'manual',
     });
+    // The database refused the change, for example because a role was edited moments ago.
+    if (response.status === 403 && path.startsWith('/rest/v1/')) throw new Forbidden();
+    return response;
   }
 
   function cookie(token = '', seconds = 0, partial = false) {
@@ -80,11 +89,13 @@ export function adminRoutes(app: FastifyInstance, env: Env) {
   app.register(
     async (admin) => {
       admin.setErrorHandler((error, _, reply) => {
+        if (error instanceof Forbidden) return reply.code(403).send(forbidden);
+        if (error instanceof MailchimpError || error instanceof PostForMeError) return reply.code(error.code).send({ message: error.message });
         if (error instanceof z.ZodError) {
           const issue = error.issues[0];
           return reply
             .code(400)
-            .send({ message: [issue.path.join(' '), issue.message].filter(Boolean).join(' · ') });
+            .send({ message: [issue.path.join(' '), issue.message].filter(Boolean).join(': ') });
         }
         if (error instanceof Error && 'statusCode' in error) {
           if (error.statusCode === 413) return reply.code(413).send({ message: 'The file or form is too large.' });
@@ -100,7 +111,7 @@ export function adminRoutes(app: FastifyInstance, env: Env) {
           if (req.headers.origin !== origin || (!production && !local))
             return reply.code(403).send({ message: 'Invalid origin.' });
         }
-        if (req.routeOptions.config && 'publicAuth' in req.routeOptions.config) {
+        if (req.routeOptions.config.publicAuth) {
           if (
             production &&
             (!env.RATE_LIMITER ||
@@ -109,9 +120,21 @@ export function adminRoutes(app: FastifyInstance, env: Env) {
             return reply.code(429).send({ message: 'Wait a minute before trying again.' });
           return;
         }
-        if (!(await hasSession(env, req.headers.cookie)))
-          return reply.header('Set-Cookie', cookie()).code(401).send(expired);
+        const token = access(req);
+        const session = token ? await membership(env, token) : null;
+        if (session?.assurance !== 'aal2') return reply.header('Set-Cookie', cookie()).code(401).send(expired);
+        setSession(req, session);
       });
+      requirePermissions(admin);
+
+      attendanceRoutes(admin, env.LUMA_API_KEY, (req, path, method, body) =>
+        request('/rest/v1' + path, access(req), method, body)
+      );
+      staffRoutes(admin, (req, path, method, body) => request(path, access(req), method, body),
+        production ? (email, name, url) => sendInvite(env, email, name, url) : undefined);
+
+      subscriberRoutes(admin, env);
+      socialRoutes(admin, env);
 
       const open = { config: { publicAuth: true } };
       admin.post('/login', open, async (req, reply) => {
@@ -132,6 +155,31 @@ export function adminRoutes(app: FastifyInstance, env: Env) {
         if (!access_token || (await assurance(env, access_token)) !== 'aal1') return reply.code(403).send(invalid);
         const enrolled = user.factors?.some(verified) ?? false;
         return reply.header('Set-Cookie', [cookie(), cookie(access_token, 300, true)]).send({ enrolled });
+      });
+
+      // Exchanges a one-time link for a short password-only session, then hands over to authenticator setup.
+      admin.post('/invite/accept', open, async (req, reply) => {
+        const { token_hash, type, password } = z.strictObject({
+          token_hash: z.string().regex(/^[\w-]{20,200}$/).optional(),
+          type: z.enum(['invite', 'recovery']).optional(),
+          password: z.string().min(12, 'Use at least 12 characters.').max(72),
+        }).parse(req.body);
+        // Links work once. A rejected password can be corrected with the session the link already opened.
+        let token = token_hash ? undefined : pending(req);
+        if (token_hash) {
+          const res = await request('/auth/v1/verify', undefined, 'POST', { type, token_hash });
+          if (res.ok) token = (await res.json<{ access_token?: string }>()).access_token;
+        }
+        if (!token || (await assurance(env, token)) !== 'aal1')
+          return reply.code(400).send({ message: 'This link has expired or was already used. Ask the site owner for a new one.' });
+        if (token_hash) reply.header('Set-Cookie', [cookie(), cookie(token, 300, true)]);
+        const res = await request('/auth/v1/user', token, 'PUT', { password });
+        if (!res.ok) {
+          const { error_code } = await res.json<{ error_code?: string }>();
+          return reply.code(400).send({ opened: true, message: error_code === 'weak_password'
+            ? 'This password is too easy to guess. Choose another.' : 'Could not set this password. Choose another and try again.' });
+        }
+        return { ok: true };
       });
 
       const mfa = {
@@ -202,9 +250,11 @@ export function adminRoutes(app: FastifyInstance, env: Env) {
         return { ok: true };
       });
 
-      admin.get('/session', async () => ({ ok: true }));
+      admin.get('/session', needs('member'), async (req) => ({ ok: true, session: sessionOf(req) }));
+      // Creators may change their own events. The database checks which ones those are.
+      const editEvents: Needs = { any: ['events.update', 'events.create'] };
       for (const action of ['archive', 'restore']) {
-        admin.post<{ Params: { id: string } }>('/events/:id/' + action, async (req, reply) => {
+        admin.post<{ Params: { id: string } }>('/events/:id/' + action, needs(editEvents), async (req, reply) => {
           const { id } = req.params;
           if (!idPattern.test(id)) return reply.callNotFound();
           const archive = action === 'archive';
@@ -222,27 +272,73 @@ export function adminRoutes(app: FastifyInstance, env: Env) {
           return { ok: true };
         });
       }
-      admin.get('/workspace', async (req) => {
-        const entries = await Promise.all(
-          ['events', ...directories].map(async (key) => {
-            const path = key === 'events' ? 'admin_events?select=*&order=id' : key + '?select=id,data&order=id';
-            const rows: unknown[] = [];
-            const limit = 500;
-            for (;;) {
-              const res = await request(
-                '/rest/v1/' + path + '&limit=' + limit + '&offset=' + rows.length,
-                access(req)
-              );
-              if (!res.ok) throw new Error('Read failed');
-              const chunk = await res.json<unknown[]>();
-              rows.push(...chunk);
-              if (chunk.length < limit) return [key, rows];
-            }
+      admin.get('/workspace', needs('member'), async (req) => {
+        const session = sessionOf(req);
+        async function readAll<T>(path: string) {
+          const rows: T[] = [];
+          const limit = 500;
+          for (;;) {
+            const res = await request('/rest/v1/' + path + '&limit=' + limit + '&offset=' + rows.length, access(req));
+            if (!res.ok) throw new Error('Read failed');
+            const chunk = await res.json<T[]>();
+            rows.push(...chunk);
+            if (chunk.length < limit) return rows;
+          }
+        }
+        // Only the totals leave the server, so the list never carries guest details.
+        async function guestCounts() {
+          const rows = await readAll<GuestMarks & { event_id: string }>(
+            'event_attendees?select=event_id,luma_status,luma_checked_in_at,manual_checked_in_at,manual_added&order=id');
+          const byEvent = new Map<string, GuestMarks[]>();
+          for (const row of rows) {
+            const list = byEvent.get(row.event_id);
+            if (list) list.push(row);
+            else byEvent.set(row.event_id, [row]);
+          }
+          return Object.fromEntries([...byEvent].map(([id, list]) => [id, countGuests(list)]));
+        }
+        const [guests, entries] = await Promise.all([can(session, 'attendees.read') ? guestCounts() : undefined, Promise.all(
+          (['events', 'templates', 'featured', ...directories] as const).map(async (key) => {
+            if (!can(session, `${key === 'featured' ? 'events' : key}.read`)) return [key, []];
+            const path = key === 'events' ? 'admin_events?select=*&order=id' : key === 'featured' ? 'featured?select=position,event_id&order=position' : key + '?select=id,data&order=id';
+            return [key, await readAll(path)];
           })
-        );
-        return Object.fromEntries(entries);
+        )]);
+        const workspace = Object.fromEntries(entries);
+        // Name the people on each event for anyone who can read events but not those directories.
+        for (const event of workspace.events) {
+          for (const kind of directories) {
+            if (kind === 'venues' || can(session, `${kind}.read`)) continue;
+            event.credits?.[kind]?.forEach((data: unknown, i: number) => {
+              const id = event[kind][i];
+              if (!workspace[kind].some((row: { id: string }) => row.id === id)) workspace[kind].push({ id, data });
+            });
+          }
+          delete event.credits;
+        }
+        return { ...workspace, guests, session };
       });
-      admin.post('/events', { bodyLimit: 256 * 1024 }, async (req, reply) => {
+      admin.post('/featured', needs('events.publish'), async (req, reply) => {
+        const slots = z.array(z.string().regex(idPattern).nullable()).length(3).parse(req.body);
+        const ids = slots.filter(Boolean);
+        if (new Set(ids).size !== ids.length) return reply.code(400).send({ message: 'Choose different events.' });
+        const res = await request('/rest/v1/rpc/set_featured', access(req), 'POST', { slots });
+        if (res.status === 409) return reply.code(409).send({ message: 'That event has ended or is no longer published. Choose another one.' });
+        if (!res.ok) return reply.code(502).send({ message: 'Could not save the featured events. Try again.' });
+        return {ok:true};
+      });
+      admin.post('/templates', {bodyLimit: 256 * 1024, ...needs(saving('templates'))}, async (req, reply) => {
+        const {id, name, summary, event} = z.object({id:z.uuid().optional(), name:z.string().trim().min(1).max(100),
+          summary:z.string().trim().max(200).optional(),
+          event:eventSchema}).parse(req.body);
+        const res = await request('/rest/v1/templates?select=id,data' + (id ? '&id=eq.'+id : ''),
+          access(req), id ? 'PATCH' : 'POST', { data: {name, summary, event:asTemplate(event)} });
+        if (!res.ok) return reply.code(400).send({message:'Could not save template. Choose a unique name.'});
+        const [row] = await res.json<unknown[]>();
+        if (!row) return reply.code(404).send({message:'Template no longer exists.'});
+        return row;
+      });
+      admin.post('/events', { bodyLimit: 256 * 1024, ...needs(req => req.body?.id ? editEvents : 'events.create') }, async (req, reply) => {
         const item = eventSchema.parse(req.body);
         const { write_id = crypto.randomUUID(), from_schedule } = z.object({
           write_id: z.uuid().optional(), from_schedule: z.boolean().optional(),
@@ -254,23 +350,23 @@ export function adminRoutes(app: FastifyInstance, env: Env) {
           return reply.code(400).send({ message: 'Could not save. Check the event details and linked records.' });
         return res.json<{ id: string; updated_at: string }>();
       });
-      admin.post<{ Params: { kind: string } }>('/directory/:kind', async (req, reply) => {
+      admin.post<{ Params: { kind: string } }>('/directory/:kind', needs(req => area(req) ? saving(area(req)!)(req) : 'member'), async (req, reply) => {
         const kind = directory.parse(req.params.kind);
         const { id, data } = z.object({ id: z.uuid().optional(), data: profiles[kind] }).parse(req.body);
         const res = await request(
           '/rest/v1/' + kind + '?select=id,data' + (id ? '&id=eq.' + id : ''),
           access(req),
           id ? 'PATCH' : 'POST',
-          { data }
+          { data: withSocialLinks(data) }
         );
         if (!res.ok) return reply.code(400).send({ message: 'Could not save this record.' });
         const [record] = await res.json<unknown[]>();
         if (!record) return reply.code(404).send({ message: 'Record no longer exists.' });
         return record;
       });
-      admin.delete<{ Params: { kind: string; id: string } }>('/:kind/:id', async (req, reply) => {
+      admin.delete<{ Params: { kind: string; id: string } }>('/:kind/:id', needs(req => area(req) ? `${area(req)!}.delete` : 'member'), async (req, reply) => {
         const { kind, id } = req.params;
-        if ((kind !== 'events' && !directory.safeParse(kind).success) || !idPattern.test(id))
+        if ((kind !== 'events' && kind !== 'templates' && !directory.safeParse(kind).success) || !idPattern.test(id))
           return reply.callNotFound();
         const eligible = kind === 'events' ? '&or=(archived_at.not.is.null,end.is.null,end.gt.now)' : '';
         const res = await request('/rest/v1/' + kind + '?id=eq.' + id + eligible + '&select=id', access(req), 'DELETE');
@@ -290,7 +386,7 @@ export function adminRoutes(app: FastifyInstance, env: Env) {
       admin.addContentTypeParser(formats, { parseAs: 'buffer', bodyLimit: maxBytes }, (_, body, done) =>
         done(null, body)
       );
-      admin.post('/images', { bodyLimit: maxBytes }, async (req, reply) => {
+      admin.post('/images', { bodyLimit: maxBytes, ...needs({ any: uploads }) }, async (req, reply) => {
         const file = req.body;
         if (!(file instanceof Uint8Array))
           return reply.code(400).send({ message: 'Choose a JPEG, PNG or WebP image.' });

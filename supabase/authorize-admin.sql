@@ -1,4 +1,5 @@
 -- Run once in the project's SQL Editor after creating and verifying the user in Auth.
+-- This account becomes the Owner. Only one can exist. Invite everyone else from the Admin tab.
 do $$
 declare account uuid;
 begin

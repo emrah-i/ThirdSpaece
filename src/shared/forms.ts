@@ -15,6 +15,13 @@ export const topics = {
   general: 'General Inquiry',
 };
 export type Topic = keyof typeof topics;
+export const proposals: Partial<Record<Topic, string>> = {
+  partnership: 'partnership proposal',
+  sponsorship: 'sponsorship inquiry',
+  venue: 'venue offer',
+  host: 'offer to host an event',
+  collaboration: 'collaboration idea',
+};
 export type Inquiry = { email: string; name: string; organization: string; topic: Topic; message: string };
 
 export function emailAddress(value: unknown) {

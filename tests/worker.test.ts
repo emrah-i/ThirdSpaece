@@ -85,10 +85,22 @@ it('preserves unsubscribes and does not reapply an existing tag', async () => {
   for (const [,init] of fetchMock.mock.calls) expect(JSON.parse(init.body)).not.toHaveProperty('status');
 });
 
+it('confirms people who were invited from the portal or archived', async () => {
+  for (const status of ['pending', 'archived']) {
+    fetchMock.mockReset();
+    fetchMock.mockResolvedValueOnce(Response.json({status, tags:[]}))
+      .mockResolvedValueOnce(Response.json({status:'subscribed', tags:[{name:'Third Spæce Events'}]}));
+    expect(await joinAudience(env,email)).toBe('joined');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const [, patch] = fetchMock.mock.calls[1];
+    expect([patch.method, JSON.parse(patch.body)]).toEqual(['PATCH', {status:'subscribed'}]);
+  }
+});
+
 it('does not report success for blocked contacts or Mailchimp failures', async () => {
   vi.spyOn(console,'error').mockImplementation(() => {});
   const confirmation = await issueToken(email,key);
-  for (const response of [Response.json({status:'cleaned'}), Response.json({status:'pending'}),
+  for (const response of [Response.json({status:'cleaned'}), Response.json({status:'transactional'}),
     new Response(null,{status:401})]) {
     verify('confirm');
     fetchMock.mockResolvedValueOnce(response);
@@ -130,6 +142,7 @@ it('sends the team and the visitor separate messages and reuses the same key aft
   expect(team.reply_to).toBe(email);
   expect(team.text).toContain(message.message);
   expect(receipt.to).toEqual([email]);
+  expect(receipt.text).toContain('offer to host an event');
   expect(receipt.text).not.toContain(message.message);
 });
 it('rejects failed provider responses without claiming success', async () => {
@@ -191,4 +204,41 @@ it('rejects Turnstile responses from a different host and fails closed without c
   expect((await send('subscribe',{email})).statusCode).toBe(403);
   expect((await send('subscribe',{email},{...env, TURNSTILE_SECRET_KEY:undefined})).statusCode).toBe(503);
   expect(fetchMock).toHaveBeenCalledOnce();
+});
+
+it('counts past events for one exact name in any role', async () => {
+  const events = [{ id: 'a', slug: 'coffee-a1b2c3', title: 'Coffee', start: '2026-01-01T15:00:00Z', end: '2026-01-01T17:00:00Z', timeZone: 'America/New_York', allDay: false, days: null }];
+  const ask = (query: string) => createApi(env).inject('/api/people/events' + query);
+  const people = (total: string) => fetchMock.mockResolvedValueOnce(Response.json(events, { status: 206, headers: { 'Content-Range': total } }));
+  // Quotes, backslashes, commas and parentheses must stay inside the quoted filter value.
+  const name = 'Mo "The \\ Cook" (Jr.), Café & Co';
+  people('0-0/12');
+  const response = await ask('?name=' + encodeURIComponent(name));
+  expect(response.statusCode).toBe(200);
+  expect(response.json()).toEqual({ count: 12, events });
+  const [url, request] = fetchMock.mock.calls[0];
+  expect(request.headers).toEqual({ apikey: 'public', Prefer: 'count=exact' });
+  const query = new URL(url).searchParams;
+  expect(query.get('limit')).toBe('3');
+  expect(query.get('order')).toBe('end.desc,id.asc');
+  expect(Date.parse(query.get('end')!.replace(/^lte\./, ''))).toBeLessThanOrEqual(Date.now());
+  // Read the filter the way PostgREST does: a quoted value ends at the next unescaped quote.
+  const values = [...query.get('or')!.matchAll(/(\w+)\.cs\."((?:\\.|[^"\\])*)"/g)];
+  expect('(' + values.map(match => match[0]).join(',') + ')').toBe(query.get('or'));
+  expect(values.map(match => match[1])).toEqual(['hosts', 'vendors', 'collaborators', 'speakers', 'venue']);
+  // A venue is one object, and everyone else is in a list.
+  for (const [, column, value] of values)
+    expect(JSON.parse(value.replace(/\\(.)/g, '$1'))).toEqual(column === 'venue' ? { name } : [{ name }]);
+
+  fetchMock.mockResolvedValueOnce(Response.json([], { headers: { 'Content-Range': '*/0' } }));
+  expect((await ask('?name=New')).json()).toEqual({ count: 0, events: [] });
+
+  fetchMock.mockClear();
+  for (const bad of ['', '?name=', '?name=%20', '?name=a&name=b', '?name=' + 'a'.repeat(181)]) expect((await ask(bad)).statusCode).toBe(400);
+  expect(fetchMock).not.toHaveBeenCalled();
+
+  fetchMock.mockResolvedValueOnce(new Response('{}', { status: 500 }));
+  expect((await ask('?name=New')).statusCode).toBe(503);
+  fetchMock.mockRejectedValueOnce(new Error('offline'));
+  expect((await ask('?name=New')).statusCode).toBe(503);
 });

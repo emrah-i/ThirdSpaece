@@ -2,7 +2,7 @@ import { createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-j
 import { EventPoster } from './EventPoster';
 import { Icon } from './Icon';
 import { EventInfo } from './EventDetails';
-import { regions, selectedLocations, locationQuery, type Feed, type Listing } from '../shared/events';
+import { homepageEvents, regions, selectedLocations, locationQuery, type Feed, type Listing } from '../shared/events';
 import site from '../content/site.json';
 
 function eventState(location: string) {
@@ -16,7 +16,7 @@ function eventState(location: string) {
   return '';
 }
 
-function EventCard(props: {
+export function EventCard(props: {
   event: Listing;
   poster?: boolean;
   past?: boolean;
@@ -24,22 +24,23 @@ function EventCard(props: {
   query?: string;
 }) {
   const event = props.event;
-  const date = new Date(event.start);
-  const localDate = (format: Intl.DateTimeFormatOptions) => date.toLocaleDateString('en-US', { ...format, timeZone: event.timeZone });
-  const detailUrl = () => '/events/' + event.id + (props.query ?? '');
+  const date = event.start ? new Date(event.start) : null;
+  const localDate = (format: Intl.DateTimeFormatOptions) => date?.toLocaleDateString('en-US', { ...format, timeZone: event.timeZone });
+  const detailUrl = () => '/events/' + (event.slug || event.id) + (props.query ?? '');
   const linkLabel = `View Details for ${event.title}`;
   return <a class="event-card" href={detailUrl()} aria-label={linkLabel}>
     <Show when={props.poster}><EventPoster event={event}/></Show>
     <div class="date-badge" aria-hidden="true">
       <span>{localDate({ month: 'short' })}</span>{localDate({ day: 'numeric' })}
     </div>
+    <Show when={!props.poster}><div class="calendar-thumb"><EventPoster event={event}/></div></Show>
     <Show when={props.next}><span class="next-event-label">Up Next</span></Show>
     <div class="event-copy">
       <h3>{event.title}</h3>
       <EventInfo event={event} hideTime={props.past}/>
     </div>
     <div class="event-action">
-      <Show when={props.poster} fallback={<span class="row-action" aria-hidden="true">View <Icon name="arrow-right"/></span>}>
+      <Show when={props.poster} fallback={<span class="row-action" aria-hidden="true"><span class="link-label">View</span> <Icon name="arrow-right"/></span>}>
         <span class="button w-full">
           View Details <Icon name="arrow-right"/>
         </span>
@@ -51,11 +52,33 @@ function EventCard(props: {
 export function EventList(props: { preview?: boolean }) {
   const [feed, setFeed] = createSignal<Feed>();
 
+  let timeout: number;
+  function reset() {
+    clearTimeout(timeout);
+    document.documentElement.classList.remove('opening-event');
+  }
+  onMount(() => {
+    window.addEventListener('pageshow', reset);
+    window.addEventListener('pagehide', reset);
+    window.addEventListener('keydown', cancel);
+    function cancel(e: KeyboardEvent) { if (e.key === 'Escape') reset(); }
+    onCleanup(() => {
+      reset();
+      window.removeEventListener('pageshow', reset);
+      window.removeEventListener('pagehide', reset);
+      window.removeEventListener('keydown', cancel);
+    });
+  });
+
   function rememberRow(e: MouseEvent) {
-    if (props.preview || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    if (e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
     const row = e.target instanceof Element && e.target.closest<HTMLAnchorElement>('a.event-card');
     if (!row) return;
-    const calendar = { path: row.pathname, top: row.getBoundingClientRect().top, y: scrollY, expanded: expanded() };
+    document.documentElement.classList.add('opening-event');
+    clearTimeout(timeout);
+    timeout = window.setTimeout(reset, 12000);
+    if (props.preview) return;
+    const calendar = { path: row.pathname, top: row.getBoundingClientRect().top, y: scrollY, shown: shown() };
     history.replaceState({ ...history.state, calendar }, '');
   }
 
@@ -70,9 +93,11 @@ export function EventList(props: { preview?: boolean }) {
       const faq = props.preview && location.hash === '#faqs' && document.getElementById('faqs');
       const top = faq && faq.getBoundingClientRect().top;
       const position = !props.preview && history.state?.calendar;
-      if (position) setExpanded(position.expanded || data.pastEvents?.filter(matches).slice(limit).some(
-        event => '/events/' + event.id === position.path
-      ) || false);
+      if (position) {
+        // Newer events can push the clicked one past the rows that were open.
+        const index = data.pastEvents?.filter(matches).findIndex(event => '/events/' + (event.slug || event.id) === position.path) ?? -1;
+        setShown(Math.max(step, position.shown ?? 0, Math.ceil((index + 1) / step) * step));
+      }
       setFeed(data);
       if (position && !data.unavailable) {
         // Wait for the rows to take their final height before restoring the clicked event.
@@ -92,24 +117,28 @@ export function EventList(props: { preview?: boolean }) {
     if (!props.preview) setStates(selectedLocations());
     void loadEvents();
   });
-  const [expanded, setExpanded] = createSignal(false);
-  const [closing, setClosing] = createSignal(false);
+  const step = 3;
+  const [shown, setShown] = createSignal(step);
+  // While the archive closes, the rows stay until the animation ends.
+  const [closing, setClosing] = createSignal(0);
+  const expanded = () => shown() > step;
   let results!: HTMLDivElement;
   let extra!: HTMLDivElement;
   let anchor: ResizeObserver | undefined;
   onCleanup(() => anchor?.disconnect());
-  function toggleArchive(button: HTMLButtonElement) {
+  function changeArchive(button: HTMLButtonElement) {
     anchor?.disconnect();
+    setClosing(0);
+    if (remaining()) return setShown(shown() + step);
     const top = button.getBoundingClientRect().top;
-    setClosing(expanded());
-    setExpanded(!expanded());
-    if (expanded()) return;
+    setClosing(shown());
+    setShown(step);
     // Keep the control under the pointer as the rows above it collapse.
     anchor = new ResizeObserver(() => {
       window.scrollBy({ top: button.getBoundingClientRect().top - top, behavior: 'instant' });
       if (!extra.offsetHeight) {
         anchor?.disconnect();
-        setClosing(false);
+        setClosing(0);
       }
     });
     anchor.observe(extra);
@@ -117,8 +146,8 @@ export function EventList(props: { preview?: boolean }) {
   let transition: Animation | undefined;
   function select(next: string[]) {
     anchor?.disconnect();
-    setClosing(false);
-    setExpanded(false);
+    setClosing(0);
+    setShown(step);
     transition?.cancel();
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
       transition = results.animate({ opacity: [0.5, 1], transform: ['translateY(5px)', 'none'] }, 200);
@@ -138,9 +167,9 @@ export function EventList(props: { preview?: boolean }) {
   });
   const count = (key: string) => counts() ? ' (' + (counts()?.[key] ?? 0) + ')' : '';
   const matches = (event: Listing) => !states().length || states().includes(eventState(event.location));
-  const events = () => props.preview ? feed()?.events.slice(0, 3) : feed()?.events.filter(matches);
+  const events = () => props.preview ? feed() && homepageEvents(feed()!.events) : feed()?.events.filter(matches);
   const past = createMemo(() => props.preview ? [] : feed()?.pastEvents?.filter(matches) ?? []);
-  const limit = 3;
+  const remaining = () => Math.max(0, past().length - shown());
   const pastCard = (event: Listing) => <EventCard event={event} query={locationQuery(states())} past/>;
 
   return <div aria-busy={!feed()}>
@@ -157,9 +186,15 @@ export function EventList(props: { preview?: boolean }) {
     <div aria-live="polite" ref={results} onClick={rememberRow}>
       <Show when={!props.preview}><h2 class="mb-4">Upcoming Events</h2></Show>
       <Show when={events()?.length} fallback={
-        <Show when={props.preview || feed()} fallback={
+        <Show when={feed()} fallback={
           <>
             <span class="sr-only">Checking the Calendar…</span>
+            <Show when={props.preview}>
+              <div class="cards poster-skeleton calendar-skeleton" aria-hidden="true">
+                <For each={[1,2,3]}>{() => <div><span/><span/><span/><span/><span/></div>}</For>
+              </div>
+            </Show>
+            <Show when={!props.preview}>
             <div class="calendar calendar-skeleton" aria-hidden="true">
               <For each={[1, 2, 3, 4]}>{() => <div class="event-card">
                 <span class="date-badge"/>
@@ -167,6 +202,7 @@ export function EventList(props: { preview?: boolean }) {
                 <span/>
               </div>}</For>
             </div>
+            </Show>
           </>
         }>
           <div class="empty-calendar" classList={{ 'calendar-error': feed()?.unavailable }}>
@@ -202,14 +238,14 @@ export function EventList(props: { preview?: boolean }) {
         <section class="event-archive" aria-labelledby="past-heading">
           <h2 id="past-heading">Past Events</h2>
           <div class="calendar past-calendar">
-            <For each={past().slice(0, limit)}>{pastCard}</For>
-            <Show when={past().length > limit}>
+            <For each={past().slice(0, step)}>{pastCard}</For>
+            <Show when={past().length > step}>
               <div id="past-extra" ref={extra} aria-hidden={!expanded()} inert={!expanded()}>
-                <div><For each={expanded() || closing() ? past().slice(limit) : []}>{pastCard}</For></div>
+                <div><For each={past().slice(step, closing() || shown())}>{pastCard}</For></div>
               </div>
-              <button class="text-link calendar-link" aria-controls="past-extra" aria-expanded={expanded()}
-                onClick={e => toggleArchive(e.currentTarget)}>
-                {expanded() ? 'Show Less' : 'Show More (' + (past().length - limit) + ')'} <Icon name="chevron"/>
+              <button class="text-link calendar-link" aria-controls="past-extra" aria-expanded={!remaining()}
+                onClick={e => changeArchive(e.currentTarget)}>
+                {remaining() ? 'Show More (' + remaining() + ')' : 'Show Less'} <Icon name="chevron"/>
               </button>
             </Show>
           </div>

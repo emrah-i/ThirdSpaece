@@ -1,5 +1,5 @@
 import { createSignal, For, onCleanup, onMount, Show, type JSX } from 'solid-js';
-import { emailAddress, isToken, readInquiry, topics } from '../shared/forms';
+import { emailAddress, isToken, proposals, readInquiry, topics } from '../shared/forms';
 import site from '../content/site.json';
 import { loadTurnstile } from './turnstile';
 import { Icon } from './Icon';
@@ -8,7 +8,7 @@ const siteKey = import.meta.env.MODE === 'production' ? site.turnstileSiteKey : 
 type Action = 'inquiries' | 'subscribe' | 'confirm';
 type ResponseData = { message?: string; accepted?: boolean; preview?: boolean; unsubscribed?: boolean };
 
-function RequestForm(props: { action: Action; label: string; children?: JSX.Element; confirmation?: string; onExpired?: () => void }) {
+function RequestForm(props: { action: Action; label: string; children?: JSX.Element; confirmation?: string; onExpired?: () => void; onConfirmed?: () => void }) {
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal('');
   const [success, setSuccess] = createSignal('');
@@ -120,8 +120,13 @@ function RequestForm(props: { action: Action; label: string; children?: JSX.Elem
       } else if (result.unsubscribed) {
         setSuccess('This address was previously unsubscribed. Your preference is unchanged. Contact us if you’d like to rejoin.');
       } else {
+        if (props.action === 'confirm') props.onConfirmed?.();
+        const inquiry = props.action === 'inquiries' && readInquiry(data);
+        const proposal = inquiry && proposals[inquiry.topic];
         setSuccess({
-          inquiries: 'Thanks for getting in touch. We’ve sent you a receipt and will reply by email.',
+          inquiries: inquiry && proposal
+            ? `Thanks, ${inquiry.name.split(/\s+/)[0]}! We received your ${proposal}${inquiry.organization ? ' from ' + inquiry.organization : ''}. We’ve emailed you a receipt. Our team will review your message and follow up by email.`
+            : 'Thanks for getting in touch. We’ve sent you a receipt and will reply by email.',
           subscribe: 'Check your inbox for a link to confirm your subscription.',
           confirm: 'You’re on the list. You can unsubscribe from all our marketing emails using the link in your welcome email or any newsletter.',
         }[props.action]);
@@ -144,7 +149,7 @@ function RequestForm(props: { action: Action; label: string; children?: JSX.Elem
     class={'form ' + props.action} aria-busy={busy()}>
     <Show when={!success()} fallback={
       <div role="status"><p>{success()}</p>
-        <Show when={props.action === 'confirm'}><a class="text-link mt-5" href="/events"><span class="link-label">Browse Events</span> <Icon name="arrow-right"/></a></Show>
+        <Show when={props.action === 'confirm'}><a class="text-link mt-5" href="/events"><span class="link-label">Explore Events</span> <Icon name="arrow-right"/></a></Show>
       </div>
     }>
       <input type="text" class="trap" name="website" tabindex="-1" aria-hidden="true" autocomplete="off"/>
@@ -185,7 +190,7 @@ function SubscriptionForm(props: { label: string; recovery?: boolean }) {
 
 export function Newsletter() {
   return <section class="newsletter" aria-labelledby="newsletter-title">
-    <header class="page-intro">
+    <header class="page-intro title-glow">
       <h2 id="newsletter-title">Stay Updated on <span class="text-space-blue">New Events</span></h2>
       <p class="lead">Get an email when we announce our next event. Confirm your email to join. Unsubscribe anytime.</p>
     </header>
@@ -201,8 +206,11 @@ export function InquiryForm() {
     if (topic && Object.hasOwn(topics, topic)) reason.value = topic;
   });
   return <RequestForm action="inquiries" label="Send Message">
+    <div class="form-pair">
     <label>Your Name<input aria-describedby="inquiries-name-error" name="name" placeholder="e.g. Avery Johnson" autocomplete="name" required maxlength="100"/><FieldError id="inquiries-name-error"/></label>
     <EmailField/>
+    </div>
+    <div class="form-pair">
     <label>Organization (Optional)<input name="organization" placeholder="e.g. Neighborhood Studio" autocomplete="organization" maxlength="150"/></label>
     <label>Reason for Reaching Out
       <span class="select-field">
@@ -214,6 +222,7 @@ export function InquiryForm() {
       </span>
       <FieldError id="inquiries-topic-error"/>
     </label>
+    </div>
     <label>Message<textarea name="message" aria-describedby="inquiries-message-error message-count"
       onInput={e => setLength(e.currentTarget.value.length)} placeholder="Tell us how we can help…" required maxlength="3000" rows="5"/>
       <FieldError id="inquiries-message-error"/>
@@ -223,11 +232,13 @@ export function InquiryForm() {
 }
 
 export function Confirm() {
+  const [confirmed,setConfirmed] = createSignal(false);
   const [token, setToken] = createSignal<string>();
   onMount(() => {
     const readLink = () => {
       if (location.hash === '#main' && token() !== undefined) return;
       const value = location.hash.slice(1);
+      setConfirmed(false);
       setToken(isToken(value) ? value : '');
       history.replaceState(null, '', '/confirm');
     };
@@ -236,18 +247,21 @@ export function Confirm() {
     onCleanup(() => window.removeEventListener('hashchange', readLink));
   });
   return <section class="shell inner focused">
-    <div class="title-glow">
-      <h1 aria-live="polite">{token() === '' ? 'Request a New Confirmation Link' : 'Confirm Your Email'}</h1>
+    <div class="confirmation">
+      <img src="/brand/wide.svg" alt="Third Spæce" width="160" class="mx-auto mb-6"/>
+      <header class="title-glow">
+        <h1 aria-live="polite">{confirmed() ? <>Email <span class="text-space-blue">Confirmed</span></> : token() === '' ? 'Request a New Confirmation Link' : 'Confirm Your Email'}</h1>
+        <Show when={token()!==undefined && !confirmed()}>
+          <p class="lead">{token() ? 'Choose the button below to receive event announcements from Third Spæce.' : 'Enter your email address and we’ll send you a new confirmation link'}</p>
+        </Show>
+      </header>
       <Show when={token() !== undefined}>
         <Show keyed when={token()} fallback={<>
-          <p class="lead">Enter your email address and we’ll send you a new confirmation link</p>
           <SubscriptionForm label="Resend Confirmation" recovery/>
           <a class="text-link mt-5" href="/events"><span class="link-label">Browse Events</span> <Icon name="arrow-right"/></a>
         </>}>
           {value => <div class="mt-6">
-            <RequestForm action="confirm" confirmation={value} label="Confirm Subscription" onExpired={() => setToken('')}>
-              <p>Choose the button below to receive event announcements from Third Spæce.</p>
-            </RequestForm>
+            <RequestForm action="confirm" confirmation={value} label="Confirm Subscription" onExpired={() => setToken('')} onConfirmed={()=>setConfirmed(true)}/>
           </div>}
         </Show>
       </Show>

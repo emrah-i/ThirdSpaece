@@ -27,14 +27,16 @@ export function About() {
         <Photo name="evening-courtyard" sizes="210px" decorative/>
       </div>
       <div class="mission-story">
-        <header class="page-intro title-glow">
+        <div class="title-glow">
+        <header class="page-intro">
           <h1>A Shared Space in an <span class="text-space-blue">Individual World</span></h1>
         </header>
         <p>Home is your first place. Work or school is your second. A third place is somewhere you can show up without an agenda, meet someone new and eventually become a familiar face.</p>
+        </div>
         <p>We created Third Spæce because making friends as an adult shouldn’t feel so complicated. Sometimes all it takes is a shared table, a thoughtful conversation or something interesting to work on together.</p>
-        <p>From coffee meetups and career nights to workshops and hackathons, we create opportunities for people from different walks of life to connect, learn and grow together.</p>
-        <p><strong>Islam teaches us to honor our guests and care for our neighbors. At Third Spæce, that can be as simple as greeting someone who arrives alone and inviting them into the conversation. We welcome people of all faiths and backgrounds.</strong></p>
-        <p>Whether you’ve just moved to the area or lived here your whole life, there’s a seat for you.</p>
+        <p>It also takes feeling welcome. Our hospitality is rooted in Islam, where honoring guests and caring for neighbors are part of the faith. Often that’s as simple as noticing who came alone, saying hello and bringing them into the conversation.</p>
+        <p>You’ll find that same welcome at our community events across the DMV and PA. From coffee meetups and career nights to workshops and hackathons, we bring together people from different walks of life to connect, learn and grow.</p>
+        <p>People of all faiths and backgrounds belong here. Whether you’ve just moved to the area or lived here your whole life, there’s a seat for you.</p>
         <a href="/events" class="button">Explore Events <Icon name="arrow-right"/></a>
       </div>
       <div class="photo-strip">
@@ -87,8 +89,8 @@ export function Policies(props: {privacy?: boolean}) {
 
 export function Missing() {
   return <section class="shell inner focused">
+    <p class="eyebrow">404</p>
     <header class="title-glow">
-      <p class="eyebrow">404</p>
       <h1>Lost in Spæce?</h1>
       <p class="lead">We couldn’t find that page. There’s still a seat for you.</p>
     </header>

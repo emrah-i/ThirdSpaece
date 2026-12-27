@@ -14,36 +14,33 @@
     "run_worker_first": true
   },
   "observability": { "enabled": true, "logs": { "invocation_logs": false } },
+  "routes": [
+    { "pattern": "thirdspaece.com", "custom_domain": true },
+    { "pattern": "www.thirdspaece.com", "custom_domain": true }
+  ],
+  "vars": {
+    "ENVIRONMENT": "production",
+    "THIRD_SPAECE_LAUNCH_VERIFIED": "1",
+    "SUPABASE_URL": "https://dneoxwjdlfpdiermrkhl.supabase.co",
+    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_uhnGAw2ylLEFowisokTBAg_1swmghJ4",
+    "EMAIL_FROM": "Third Spæce <hello@thirdspaece.com>",
+    "LEAD_EMAIL": "hello@thirdspaece.com",
+    "MAILCHIMP_AUDIENCE_ID": "86036915a6"
+  },
+  "ratelimits": [
+    { "name": "RATE_LIMITER", "namespace_id": "1004", "simple": { "limit": 10, "period": 60 } }
+  ],
   "env": {
     "staging": {
       "name": "third-spaece-staging",
       "workers_dev": false,
       "preview_urls": false,
+      "routes": [],
       "vars": {
         "ENVIRONMENT": "staging",
         "SUPABASE_URL": "https://dneoxwjdlfpdiermrkhl.supabase.co",
         "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_uhnGAw2ylLEFowisokTBAg_1swmghJ4"
       }
-    },
-    "production": {
-      "name": "third-spaece",
-      "workers_dev": false,
-      "preview_urls": false,
-      "routes": [
-        { "pattern": "thirdspaece.com", "custom_domain": true },
-        { "pattern": "www.thirdspaece.com", "custom_domain": true }
-      ],
-      "vars": {
-        "ENVIRONMENT": "production",
-        "SUPABASE_URL": "https://dneoxwjdlfpdiermrkhl.supabase.co",
-        "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_uhnGAw2ylLEFowisokTBAg_1swmghJ4",
-        "EMAIL_FROM": "Third Spæce <hello@thirdspaece.com>",
-        "LEAD_EMAIL": "hello@thirdspaece.com",
-        "MAILCHIMP_AUDIENCE_ID": "86036915a6"
-      },
-      "ratelimits": [
-        { "name": "RATE_LIMITER", "namespace_id": "1004", "simple": { "limit": 10, "period": 60 } }
-      ]
     }
   }
 }

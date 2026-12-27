@@ -1,23 +1,38 @@
 import { createSignal, onCleanup, Show } from 'solid-js';
-import site from '../content/site.json';
 import { Icon } from './Icon';
 
-export function EventLink(props: { id: string; title?: string; disabled?: boolean }) {
-  const url = site.url + '/events/' + props.id;
+import { dayTimes, eventDays } from '../shared/days';
+import { eventUrl, type Listing } from '../shared/events';
+
+export function invitation(event: Listing, past?: boolean) {
+  const date = event.start && new Date(event.start);
+  const zone = {timeZone:event.timeZone};
+  const days = eventDays(event);
+  return [event.title + ' — Third Spæce',
+    ...days.map(day => dayTimes(day, event.timeZone)),
+    date && !days.length && date.toLocaleDateString('en-US',{...zone,dateStyle:'full'}),
+    date && !event.allDay && !days.length && date.toLocaleTimeString('en-US',{...zone,hour:'numeric',minute:'2-digit',timeZoneName:'short'}),
+    event.location, past ? 'Look back at this gathering with us.' : event.summary || 'Join us at Third Spæce.'].filter(Boolean).join('\n');
+}
+
+/** Without an event, renders the admin menu items View Event and Copy Link. */
+export function EventLink(props: { id: string; event?: Listing; past?: boolean; disabled?: boolean; onFeedback?: (message: string) => void }) {
+  const url = eventUrl(props.id);
   const [feedback, setFeedback] = createSignal('');
+  const notify = props.onFeedback ?? setFeedback;
   let timer: number | undefined;
   onCleanup(() => clearTimeout(timer));
 
   async function share(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
-    if (props.title && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (props.event && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       event.currentTarget.querySelector('.icon')?.animate(
         { transform: ['translateX(0)', 'translateX(3px)', 'translateX(0)'] },
         { duration: 240, easing: 'ease-in-out' },
       );
     }
-    if (props.title && navigator.share) {
+    if (props.event && navigator.share) {
       try {
-        await navigator.share({ title: props.title, url });
+        await navigator.share({ title: props.event.title, text: invitation(props.event, props.past), url });
         return;
       } catch (error) {
         if ((error as Error).name === 'AbortError') return;
@@ -25,23 +40,23 @@ export function EventLink(props: { id: string; title?: string; disabled?: boolea
     }
     try {
       await navigator.clipboard.writeText(url);
-      setFeedback('Link copied');
+      notify('Link copied');
     } catch {
       window.prompt('Copy this event link', url);
       return;
     }
     clearTimeout(timer);
-    timer = window.setTimeout(() => setFeedback(''), 2000);
+    timer = window.setTimeout(() => notify(''), 2000);
   }
 
   return <>
-    <button type="button" class={props.title ? 'text-link event-share' : 'admin-secondary'}
-      disabled={props.disabled} onClick={share}>
-      <Icon name={props.title ? 'share' : 'link'}/>
-      <span class="link-label" aria-live="polite">{feedback() || (props.title ? 'Share Event' : 'Copy Link')}</span>
-    </button>
-    <Show when={!props.title}>
-      <a class="admin-secondary" href={url} target="_blank" rel="noopener noreferrer">View Event <Icon name="external-link"/></a>
+    <Show when={!props.event}>
+      <a href={url} target="_blank" rel="noopener noreferrer"><Icon name="external-link"/> View Event</a>
     </Show>
+    <button type="button" class={props.event ? 'text-link event-share' : undefined}
+      disabled={props.disabled} onClick={share}>
+      <Icon name={props.event ? 'share' : 'link'}/>
+      <span class={props.event ? 'link-label' : undefined} aria-live="polite">{feedback() || (props.event ? 'Share Event' : 'Copy Link')}</span>
+    </button>
   </>;
 }

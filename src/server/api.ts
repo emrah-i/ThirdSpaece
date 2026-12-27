@@ -3,7 +3,7 @@ import Fastify, { type FastifyRequest, type FastifyReply } from 'fastify';
 import site from '../content/site.json';
 import { emailAddress, isToken, readInquiry } from '../shared/forms';
 import { calendarFile } from './calendar';
-import { eventFeed } from './events';
+import { eventFeed, personEvents } from './events';
 import { readToken } from './confirm';
 import { joinAudience, mailchimpServer } from './mailchimp';
 import { sendConfirmation, sendInquiry } from './resend';
@@ -21,6 +21,23 @@ export function createApi(env: Env) {
     reply.header('Cache-Control', 'no-store').header('X-Content-Type-Options', 'nosniff');
   });
   app.get('/api/health', async () => ({ ok: true }));
+  app.get('/api/home-photos', async (_, reply) => {
+    const res = await fetch(env.SUPABASE_URL + '/rest/v1/home_photos?select=src,alt,caption&limit=10', {
+      headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY }, signal: AbortSignal.timeout(7000),
+    });
+    if (!res.ok) return reply.code(503).send([]);
+    return res.json();
+  });
+  app.get<{ Querystring: { name?: unknown } }>('/api/people/events', async (req, reply) => {
+    const { name } = req.query;
+    if (typeof name !== 'string' || !name.trim() || name.length > 180) return reply.code(400).send({ message: 'Enter a name.' });
+    try { return await personEvents(env, name); }
+    catch { return reply.code(503).send({ message: 'Past events are unavailable right now.' }); }
+  });
+  app.get<{ Params: { id: string } }>('/api/events/:id', async (req, reply) => {
+    const feed = await eventFeed(env, true, req.params.id);
+    return reply.code(feed.unavailable ? 503 : 200).send(feed);
+  });
   app.get<{ Querystring: { include?: string } }>('/api/events', async (req, reply) => {
     const feed = await eventFeed(env, req.query.include === 'past');
     return reply.code(feed.unavailable ? 503 : 200).send(feed);
@@ -31,7 +48,7 @@ export function createApi(env: Env) {
     if (!feed.events.length) return reply.callNotFound();
     return reply.type('text/calendar; charset=utf-8')
       .header('Content-Disposition', 'attachment; filename="third-spaece.ics"')
-      .send(calendarFile(feed.events[0]));
+      .send(calendarFile(feed.events[0], isLocal(req) ? req.protocol + '://' + req.host : site.url));
   });
 
   function guard(action: 'inquiries' | 'subscribe' | 'confirm') {

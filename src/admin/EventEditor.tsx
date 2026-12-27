@@ -1,12 +1,20 @@
-import { EventPreview } from './EventPreview';
-import { createEffect, createMemo, createSignal, For, Index, onCleanup, Show } from 'solid-js';
+import { EventPhotos, PosterPosition } from './EventMedia';
+import { asTemplate, type Template } from '../shared/admin';
+import { PreviewLink, previewListing } from './EventPreview';
+import { createEffect, createMemo, createSignal, For, Match, on, onCleanup, Show, Switch, type JSX } from 'solid-js';
 import { createStore, unwrap } from 'solid-js/store';
 import type { AdminEvent, Directory, Workspace } from '../shared/admin';
-import { Address, ImageField, type ProfileEdit } from './Fields';
-import { api, instant, labels, localTime, publicationTime, savedTime } from './editor';
+import { can, type Permission } from '../shared/permissions';
+import { isMainHost } from '../shared/events';
+import site from '../content/site.json';
+import { EventPoster, sampleDesign } from '../components/EventPoster';
+import { Address, ImageUpload } from './Fields';
+import { Agenda, DateAndTime } from './Schedule';
+import { AdminDialog, askText, confirmAction } from './Dialog';
+import { api, instant, labels, localTime, missingForPublication, publicationQuestion, publicationTime, readSchedule, savedTime, templateSchedule, writeSchedule, type Schedule } from './editor';
 import { Icon } from '../components/Icon';
+import { move, Order } from './Order';
 
-const zones = [...new Set(['America/New_York', 'UTC', ...Intl.supportedValuesOf('timeZone')])];
 const reminderText = (minutes: number) => {
   const [n, unit] =
     minutes % 1440 === 0
@@ -17,48 +25,13 @@ const reminderText = (minutes: number) => {
   return n + ' ' + unit + (n === 1 ? '' : 's') + ' before';
 };
 
-function Order(props: {
-  index: number;
-  count: number;
-  move: (to: number) => void;
-  remove: () => void;
-  name: string;
-}) {
-  return (
-    <span class="admin-tools">
-      <button
-        type="button"
-        aria-label={'Move ' + props.name + ' up'}
-        disabled={!props.index}
-        onClick={() => props.move(props.index - 1)}
-      >
-        ↑
-      </button>
-      <button
-        type="button"
-        aria-label={'Move ' + props.name + ' down'}
-        disabled={props.index === props.count - 1}
-        onClick={() => props.move(props.index + 1)}
-      >
-        ↓
-      </button>
-      <button type="button" aria-label={'Remove ' + props.name} onClick={props.remove}>
-        <Icon name="close" />
-      </button>
-    </span>
-  );
-}
-
-function move<T>(items: T[], from: number, to: number) {
-  const list = items.slice();
-  list.splice(to, 0, ...list.splice(from, 1));
-  return list;
-}
-
 export function EventEditor(props: {
   initial: AdminEvent;
+  template?: Template;
+  storeTemplate: (template:Template)=>void;
   workspace: Workspace;
-  edit: (value: ProfileEdit) => void;
+  path: string;
+  register: (editor: { listing: () => ReturnType<typeof previewListing>; attach: (kind: Directory, id: string) => void }) => void;
   close: () => void;
   saved: () => Promise<void>;
   locked: boolean;
@@ -67,32 +40,58 @@ export function EventEditor(props: {
   draftSaved: (draft: AdminEvent) => void;
 }) {
   const initial = props.initial;
+  const may = (permission: Permission) => can(props.workspace.session, permission);
+  const [templateId, setTemplateId] = createSignal(props.template?.id || undefined);
+  const [templateName,setTemplateName] = createSignal(props.template?.data.name || '');
+  const [templateSummary,setTemplateSummary] = createSignal(props.template?.data.summary || '');
+  const [notice,setNotice] = createSignal('');
+  const listing = () => previewListing(event, props.workspace);
+  async function saveTemplate() {
+    const name = props.template ? templateName() : await askText({ title: 'Save as Template', action: 'Save Template', icon: 'save',
+      field: { label: 'Template Name', value: event.title, placeholder: 'Monthly coffee meetup', maxLength: 100 } });
+    if (!name?.trim() || busy()) return;
+    if (uploading()) return setError('Wait for uploads to finish.');
+    const trigger = document.activeElement as HTMLElement | null;
+    setBusy(true);
+    setNotice('');
+    setError('');
+    try {
+      const row = await api<Template>('templates',{id:templateId(),name,summary:props.template && templateSummary(),event:asTemplate({...event,...templateSchedule(schedule),title:event.title || name})});
+      props.storeTemplate(row);
+      if (props.template) {setTemplateId(row.id); setSaved(snapshot());}
+      setNotice('Template saved.');
+    } catch (err) {setError((err as Error).message);}
+    finally {
+      setBusy(false);
+      // The form is inert while this runs, which drops focus.
+      trigger?.focus({ preventScroll: true });
+    }
+  }
   const live = () => initial.published && !props.scheduled;
-  let schedule!: HTMLDialogElement;
+  const autosaves = () => !props.template && !live();
   const [date, setDate] = createSignal('');
   const [scheduling, setScheduling] = createSignal(false);
   const publication = () => {
     try { return instant(date(), event.timeZone, false); }
     catch { return null; }
   };
+  // Third Spæce hosts every event, so it is attached from the start and can't be moved or removed.
+  const mainHost = props.workspace.hosts.find((row) => isMainHost(row.data))?.id;
   const [event, set] = createStore<AdminEvent>({
     ...structuredClone(unwrap(initial)),
+    hosts: [...(mainHost ? [mainHost] : []), ...initial.hosts.filter((id) => id !== mainHost)],
+    // Templates saved before collaborator support omit these fields.
+    collaborators: [...(initial.collaborators ?? [])],
+    collaboratorRoles: { ...initial.collaboratorRoles },
     title: !initial.published && initial.title === 'Untitled event' ? '' : initial.title,
-    agenda: initial.agenda?.map((row) => [...row]) ?? [],
   });
-  const [start, setStart] = createSignal(localTime(event.start, event.timeZone, event.allDay));
-  const [end, setEnd] = createSignal(localTime(event.end, event.timeZone, event.allDay, true));
+  // Dates, times and the agenda depend on each other, so they are edited here and written back on save.
+  const [schedule, setSchedule] = createStore<Schedule>(readSchedule(structuredClone(unwrap(initial))));
   const [error, setError] = createSignal('');
   const [busy, setBusy] = createSignal(false);
   const [amount, setAmount] = createSignal(30);
   const [unit, setUnit] = createSignal(1);
   let form!: HTMLFormElement;
-  const agenda = () => event.agenda!;
-  function toggleAllDay(value: boolean) {
-    set('allDay', value);
-    setStart((s) => (s ? s.slice(0, 10) + (value ? '' : 'T10:00') : ''));
-    setEnd((s) => (s ? s.slice(0, 10) + (value ? '' : 'T11:00') : ''));
-  }
   function addReminder(minutes: number) {
     if (Number.isInteger(minutes) && minutes > 0 && minutes <= 525600 && !event.reminders.includes(minutes))
       set(
@@ -103,13 +102,14 @@ export function EventEditor(props: {
   function currentEvent() {
     return {
       ...event,
-      start: instant(start(), event.timeZone, event.allDay),
-      end: instant(end(), event.timeZone, event.allDay, true),
+      ...writeSchedule(schedule, event.timeZone),
       address: event.venue_id ? {} : event.address,
     };
   }
-  const snapshot = createMemo(() => JSON.stringify([event, start(), end()]));
+  const snapshot = createMemo(() => JSON.stringify([event, schedule, templateName(), templateSummary()]));
+  // Nothing is stored until the first edit or Save Event, so opening a template by mistake leaves no draft behind.
   const [saved, setSaved] = createSignal(snapshot());
+  createEffect(on(snapshot, () => setNotice(''), { defer: true }));
   const [saving, setSaving] = createSignal(false);
   const [failed, setFailed] = createSignal('');
   const dirty = () => snapshot() !== saved();
@@ -129,8 +129,6 @@ export function EventEditor(props: {
         retry = { state: snapshot(), item: JSON.parse(JSON.stringify(item)) };
       }
       const result = await api<{ id: string; updated_at: string }>('events', retry.item);
-      if (!version().id && /\/(new|duplicate)$/.test(location.pathname))
-        history.replaceState(null, '', '/admin/events/' + result.id + '/edit');
       setVersion(result);
       const { write_id, ...draft } = retry.item;
       props.draftSaved({ ...draft, ...result });
@@ -158,7 +156,7 @@ export function EventEditor(props: {
     return true;
   }
   createEffect(() => {
-    if (live() || props.locked || busy()) return;
+    if (props.template || live() || props.locked || busy()) return;
     if (!dirty() && !retry) {
       setFailed('');
       return;
@@ -179,27 +177,68 @@ export function EventEditor(props: {
       setError('Wait for the image upload to finish.');
       return false;
     }
+    const trigger = document.activeElement as HTMLElement | null;
+    let leaving = false;
     setBusy(true);
     try {
-      if (!live() && await flush()) return true;
-      return !props.locked && ((!dirty() && !retry) || confirm('Discard unsaved changes and leave this event?'));
+      if (!props.template && !live() && await flush()) return leaving = true;
+      if (props.locked) return false;
+      leaving = (!dirty() && !retry) || await confirmAction({ title: 'Discard Changes', action: 'Discard Changes', cancel: 'Keep Editing',
+        destructive: true, message: 'Discard unsaved changes and leave this ' + (props.template ? 'template' : 'event') + '?' });
+      return leaving = leaving && !props.locked;
     } finally {
       setBusy(false);
+      if (!leaving) trigger?.focus({ preventScroll: true });
     }
   });
   onCleanup(() => {
     props.guard();
     window.removeEventListener('beforeunload', beforeUnload);
   });
+  async function saveDraft() {
+    if (uploading()) return setError('Wait for the image upload to finish.');
+    setError('');
+    if (!version().id) setSaved('');
+    if (await flush()) setNotice(props.scheduled ? 'Changes saved.' : 'Event saved as a private draft.');
+  }
+  /** Keeps a live event open after its changes are saved. */
+  async function saveLive() {
+    if (busy() || !form.reportValidity()) return;
+    if (uploading()) return setError('Wait for the image upload to finish.');
+    const trigger = document.activeElement as HTMLElement | null;
+    setBusy(true);
+    setNotice('');
+    setError('');
+    try {
+      // A draft can still be saving when its schedule makes it live.
+      if (pending) await pending;
+      const state = snapshot();
+      if (event.area && listing().location==='Location hidden') throw Error('Enter region, city and state for this location.');
+      const item = { ...currentEvent(), ...version(), published: true, publish_at: null };
+      const result = await api<{ id: string; updated_at: string }>('events', { ...item, from_schedule: false });
+      setVersion(result);
+      props.draftSaved({ ...JSON.parse(JSON.stringify(item)), ...result });
+      setSaved(state);
+      setNotice('Changes saved.');
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+      trigger?.focus({ preventScroll: true });
+    }
+  }
   function openSchedule() {
     if (!form.reportValidity()) return;
     setError('');
     setDate(localTime(initial.publish_at ?? null, event.timeZone, false));
     setScheduling(true);
-    schedule.showModal();
+  }
+  function closeSchedule() {
+    setScheduling(false);
+    setError('');
   }
   createEffect(() => {
-    if (live() && scheduling()) schedule.close();
+    if (live() && scheduling()) closeSchedule();
   });
   async function save(published: boolean, scheduleDate?: string) {
     if (busy() || !form.reportValidity()) return;
@@ -208,11 +247,22 @@ export function EventEditor(props: {
       return;
     }
     const from_schedule = props.scheduled;
-    if (!published && !confirm(from_schedule ? 'Cancel publication and return this event to drafts?'
-      : 'Remove this event from the public calendar and save it as a draft?')) return;
+    // Choosing a time in the Schedule dialog is already a confirmation.
+    if (!scheduleDate) {
+      setError('');
+      if (published) {
+        try {
+          const [missing] = missingForPublication(currentEvent());
+          if (missing) return setError(missing);
+        } catch (err) { return setError((err as Error).message); }
+      }
+      if (!await confirmAction(publicationQuestion(published, !!from_schedule))) return;
+    }
+    if (busy()) return;
     setBusy(true);
     setError('');
     try {
+      if (published && event.area && listing().location==='Location hidden') throw Error('Enter region, city and state for this location.');
       const publish_at = scheduleDate ? instant(scheduleDate, event.timeZone, false) : null;
       if (!initial.published && !await flush()) {
         setError(failed() || 'Save the draft before publishing.');
@@ -228,29 +278,36 @@ export function EventEditor(props: {
       setBusy(false);
     }
   }
-  function picker(kind: Directory) {
+  const venueAddress = () => {
+    const venue = props.workspace.venues.find((v) => v.id === event.venue_id)?.data;
+    return venue && [venue.street, venue.suite, venue.city, [venue.state, venue.zip].filter(Boolean).join(' '), venue.country].filter(Boolean).join(', ');
+  };
+  function attachRecord(kind: Directory, id: string) {
+    if (kind === 'venues') set('venue_id', id || null);
+    else if (id && !event[kind].includes(id)) set(kind, [...event[kind], id]);
+  }
+  props.register({ listing: () => previewListing(currentEvent(), props.workspace), attach: attachRecord });
+  /** `beside` holds another field that shares the row, before Add. */
+  function picker(kind: Directory, beside?: JSX.Element) {
     const single = kind === 'venues';
-    const selected = () => (kind === 'venues' ? (event.venue_id ? [event.venue_id] : []) : event[kind]);
-    const attach = (id: string) => {
-      if (kind === 'venues') set('venue_id', id || null);
-      else if (id && !event[kind].includes(id)) set(kind, [...event[kind], id]);
-    };
+    const fixed = kind === 'hosts' ? 1 : 0;
+    const selected = () => (kind === 'venues' ? (event.venue_id ? [event.venue_id] : []) : event[kind].filter((id) => id !== mainHost));
+    const change = (ids: string[]) => kind !== 'venues' && set(kind, fixed && mainHost ? [mainHost, ...ids] : ids);
     return (
       <div class="admin-picker">
         <div class="admin-row">
           <label>
-            {labels[kind]}
-            {single ? '' : 's'}
+            {single ? labels[kind] : 'Choose a ' + labels[kind]}
             <select
               onChange={(e) => {
-                attach(e.currentTarget.value);
+                attachRecord(kind, e.currentTarget.value);
                 if (!single) e.currentTarget.value = '';
               }}
             >
               <option value="" selected={!selected().length}>
-                {single ? 'Custom location' : 'Select to attach'}
+                {single ? 'Custom Location' : 'Select to Attach'}
               </option>
-              <For each={props.workspace[kind].filter((r) => single || !selected().includes(r.id))}>
+              <For each={props.workspace[kind].filter((r) => single || (r.id !== mainHost && !selected().includes(r.id)))}>
                 {(r) => (
                   <option value={r.id} selected={single && r.id === event.venue_id}>
                     {r.data.name}
@@ -259,29 +316,46 @@ export function EventEditor(props: {
               </For>
             </select>
           </label>
-          <button type="button" class="admin-secondary" onClick={() => props.edit({ kind, attach })}>
-            + New {labels[kind].toLowerCase()}
-          </button>
+          {beside}
+          <Show when={may(`${kind}.create`)}>
+            <a class="admin-secondary" href={props.path + "/" + kind + "/new"} aria-label={'Add New ' + labels[kind]}>
+              <Icon name="plus" /> Add
+            </a>
+          </Show>
         </div>
+        <Show when={fixed}>
+          <div class="admin-person">
+            <span class="admin-person-number">1</span>
+            <div>
+              <span class="admin-person-name">{site.name}</span>
+              <span class="admin-person-note">Always a host</span>
+            </div>
+          </div>
+        </Show>
         <Show when={kind !== 'venues'}>
           <For each={selected()}>
             {(id, i) => {
               const name = () => props.workspace[kind].find((row) => row.id === id)?.data.name || 'Missing entry';
               return (
-                <div class="admin-line">
-                  {name()}
+                <div class="admin-person">
+                  <span class="admin-person-number">{i() + 1 + fixed}</span>
+                  <div>
+                    <span class="admin-person-name">{name()}</span>
+                    <Show when={kind === 'collaborators'}>
+                      <input aria-label={'Role for ' + name()} placeholder="Role (optional)" maxLength={250}
+                        value={event.collaboratorRoles[id] ?? ''}
+                        onInput={(e) => set('collaboratorRoles', id, e.currentTarget.value)} />
+                    </Show>
+                  </div>
                   <Order
                     index={i()}
                     count={selected().length}
                     name={name()}
-                    move={(to) => kind !== 'venues' && set(kind, move(selected(), i(), to))}
-                    remove={() =>
-                      kind !== 'venues' &&
-                      set(
-                        kind,
-                        selected().filter((v) => v !== id)
-                      )
-                    }
+                    move={(to) => change(move(selected(), i(), to))}
+                    remove={() => {
+                      if (kind === 'collaborators') set('collaboratorRoles', id, undefined);
+                      change(selected().filter((v) => v !== id));
+                    }}
                   />
                 </div>
               );
@@ -292,6 +366,8 @@ export function EventEditor(props: {
     );
   }
 
+  // Drafts save themselves, so only live events and templates can have changes to cancel.
+  const settled = () => autosaves() || !dirty();
   return (<>
     <form
       class="admin-editor"
@@ -299,54 +375,73 @@ export function EventEditor(props: {
       inert={busy()}
       onSubmit={(e) => e.preventDefault()}
     >
-      <div class="admin-row">
-        <h1>{event.id ? 'Edit Event' : 'New Event'}</h1>
+      <div class="admin-topbar">
+        <h1>{props.template ? (templateId() ? 'Edit Template' : 'New Template') : event.id ? 'Edit Event' : 'New Event'}</h1>
+        <Show when={!props.template && !live()}>
+          <span class="draft-status" role="status">
+            {saving() ? 'Saving…' : failed() ? 'Couldn’t save: ' + failed() : dirty() ? 'Unsaved changes'
+              : version().updated_at ? savedTime(version().updated_at!) : 'New draft'}
+            <Show when={failed() && !saving()}>
+              <button type="button" class="admin-link" onClick={() => void flush()}>Retry</button>
+            </Show>
+          </span>
+        </Show>
         <button type="button" class="admin-secondary" onClick={props.close}>
-          {live() ? 'Cancel' : 'Done'}
+          <Icon name={settled() ? 'arrow-left' : 'close'} /> {settled() ? 'Exit' : 'Cancel'}
         </button>
       </div>
       <Show when={props.scheduled}>
         <p class="admin-warning">Scheduled for {publicationTime(initial.publish_at!, event.timeZone)}. Only saved changes will go live.</p>
       </Show>
-      <Show when={event.seed_key}>
-        <p class="admin-warning">
-          Sample event. Reseeding replaces your edits. Duplicate this event to keep a permanent copy.
-        </p>
-      </Show>
       <section>
-        <h2>Event Information</h2>
+        <div class="admin-row admin-section-top">
+          <h2>Event Information</h2>
+          <Show when={!props.template}>
+            <div class="admin-switch" role="group" aria-label="Registration">
+              <button type="button" aria-pressed={!event.registrationClosed} onClick={() => set('registrationClosed', false)}>Registration Open</button>
+              <button type="button" aria-pressed={event.registrationClosed} onClick={() => set('registrationClosed', true)}>Registration Closed</button>
+            </div>
+          </Show>
+        </div>
+        <Show when={props.template}><label>Template Name<input maxlength="100" placeholder="Monthly coffee meetup" value={templateName()} onInput={e=>setTemplateName(e.currentTarget.value)}/></label>
+          <label>Template Summary (Optional)<input maxlength="200" placeholder="When to use this template" value={templateSummary()} onInput={e=>setTemplateSummary(e.currentTarget.value)}/></label></Show>
         <label>
-          Event title
+          Event Title
           <input
             required
             maxlength="180"
+            placeholder="Coffee and Conversation"
             value={event.title}
             onInput={(e) => set('title', e.currentTarget.value)}
           />
         </label>
         <label>
-          Short summary
-          <textarea rows="2" value={event.summary ?? ''} onInput={(e) => set('summary', e.currentTarget.value)} />
+          Short Summary
+          <textarea rows="2" placeholder="One or two sentences for event cards" value={event.summary ?? ''} onInput={(e) => set('summary', e.currentTarget.value)} />
         </label>
         <label>
           Description
           <textarea
             rows="7"
+            placeholder="Tell people what the event is about…"
             value={event.description}
             onInput={(e) => set('description', e.currentTarget.value)}
           />
         </label>
         <label>
-          What to Expect (optional)
-          <textarea rows="4" maxlength="5000" aria-describedby="expectations-help"
+          What to Expect (Optional)
+          <textarea rows="4" maxlength="5000" placeholder="Come as you are. We’ll start with introductions…" aria-describedby="expectations-help"
             value={event.whatToExpect ?? ''} onInput={(e) => set('whatToExpect', e.currentTarget.value)} />
         </label>
         <small id="expectations-help">Describe the atmosphere, introductions, activities, what to bring and who can attend. Leave out private venue details.</small>
-        <label>
-          Past event recap (optional)
-          <textarea rows="3" value={event.recap ?? ''} onInput={(e) => set('recap', e.currentTarget.value)} />
-        </label>
-        <ImageField cover label="Cover photo" value={event.photo} change={(v) => set('photo', v || null)} />
+        <Show when={!props.template}><label>
+          Past Event Recap (Optional)
+          <textarea rows="3" placeholder="Share how the event went…" value={event.recap ?? ''} onInput={(e) => set('recap', e.currentTarget.value)} />
+        </label></Show>
+        <Show when={!props.template}>
+        <ImageUpload label="Event Poster" value={event.photo} change={photo=>set({photo,crop:null})}
+          poster={sampleDesign(listing()) && <EventPoster event={listing()}/>}/>
+        <PosterPosition listing={listing()} change={crop=>set('crop',crop)}/>
         <label>
           Registration URL
           <input
@@ -355,137 +450,48 @@ export function EventEditor(props: {
             value={event.url}
             onInput={(e) => set('url', e.currentTarget.value)}
           />
-        </label>
-        <label class="admin-check">
-          <input
-            type="checkbox"
-            checked={event.registrationClosed}
-            onChange={(e) => set('registrationClosed', e.currentTarget.checked)}
-          />
-          Registration closed
-        </label>
+        </label></Show>
       </section>
-      <section>
-        <h2>Date and Time</h2>
-        <div class="admin-grid">
-          <label>
-            Time zone
-            <select value={event.timeZone} onChange={(e) => set('timeZone', e.currentTarget.value)}>
-              <For each={zones}>{(zone) => <option selected={zone === event.timeZone}>{zone}</option>}</For>
-            </select>
-          </label>
-          <label class="admin-check">
-            <input
-              type="checkbox"
-              checked={event.allDay}
-              onChange={(e) => toggleAllDay(e.currentTarget.checked)}
-            />
-            All day
-          </label>
-          <label>
-            Start
-            <input
-              type={event.allDay ? 'date' : 'datetime-local'}
-              value={start()}
-              onInput={(e) => setStart(e.currentTarget.value)}
-            />
-          </label>
-          <label>
-            {event.allDay ? 'Last day' : 'End'}
-            <input
-              type={event.allDay ? 'date' : 'datetime-local'}
-              value={end()}
-              onInput={(e) => setEnd(e.currentTarget.value)}
-            />
-          </label>
-        </div>
-      </section>
+      <DateAndTime schedule={schedule} set={setSchedule} zone={event.timeZone} setZone={(zone) => set('timeZone', zone)} template={!!props.template} />
       <section>
         <h2>Location</h2>
-        {picker('venues')}
-        <Show
-          when={!event.venue_id}
-          fallback={
-            <p>
-              {Object.values(props.workspace.venues.find((v) => v.id === event.venue_id)?.data ?? {})
-                .filter(Boolean)
-                .join(', ')}
-            </p>
-          }
-        >
+        {picker('venues', (
+          <label>Location Visibility
+            <select value={event.area ? 'area' : event.locationHidden ? 'custom' : 'full'}
+              onChange={e=>set({area:e.currentTarget.value==='area',locationHidden:e.currentTarget.value!=='full'})}>
+              <option value="full">Full Venue and Address</option>
+              <option value="area">Region, City and State Only</option>
+              <option value="custom">Custom Public Label</option>
+            </select>
+          </label>
+        ))}
+        <Show when={!event.venue_id}>
           <Address custom value={event.address} change={(k, v) => set('address', k, v)} />
         </Show>
-        <label class="admin-check">
-          <input
-            type="checkbox"
-            checked={event.locationHidden}
-            onChange={(e) => set('locationHidden', e.currentTarget.checked)}
-          />
-          Hide venue and address from the public
-        </label>
-        <Show when={event.locationHidden}>
+        <Show when={event.locationHidden && !event.area}>
           <label>
-            Public location label
+            Public Location Label
             <input
               placeholder="Location hidden"
               value={event.label}
               onInput={(e) => set('label', e.currentTarget.value)}
             />
           </label>
-          <p>Check that the description, vendor list and other public fields do not reveal the venue.</p>
+        </Show>
+        <div class="admin-location">
+          <Show when={event.venue_id}>
+            <p><strong>Venue Address:</strong> {venueAddress() || 'Not entered'}</p>
+          </Show>
+          <p><strong>Shown Publicly As:</strong> {listing().location || 'Not entered'}</p>
+        </div>
+        <Show when={event.locationHidden}>
+          <p>Check posters, descriptions, captions and linked organizations for private venue details. Uploaded images cannot be redacted automatically.</p>
         </Show>
       </section>
-      <section>
-        <h2>People and Partners</h2>
-        {picker('hosts')}
-        {picker('vendors')}
-        {picker('speakers')}
-      </section>
-      <section>
-        <h2>Agenda</h2>
-        <p>Times are in minutes from the start of the event.</p>
-        <Index each={agenda()}>
-          {(line, i) => (
-            <div class="admin-agenda">
-              <div class="admin-row">
-                <label>
-                  Minutes
-                  <input
-                    type="number"
-                    min="0"
-                    required
-                    value={line()[0]}
-                    onInput={(e) => set('agenda', i, 0, e.currentTarget.valueAsNumber)}
-                  />
-                </label>
-                <label>
-                  Activity
-                  <input required value={line()[1]} onInput={(e) => set('agenda', i, 1, e.currentTarget.value)} />
-                </label>
-                <Order
-                  index={i}
-                  name={'activity ' + (i + 1)}
-                  count={agenda().length}
-                  move={(to) => set('agenda', move(agenda(), i, to))}
-                  remove={() =>
-                    set(
-                      'agenda',
-                      agenda().filter((_, j) => i !== j)
-                    )
-                  }
-                />
-              </div>
-              <label>
-                Notes
-                <input value={line()[2] ?? ''} onInput={(e) => set('agenda', i, 2, e.currentTarget.value)} />
-              </label>
-            </div>
-          )}
-        </Index>
-        <button type="button" class="admin-secondary" onClick={() => set('agenda', [...agenda(), [0, '']])}>
-          + Add activity
-        </button>
-      </section>
+      <For each={['hosts', 'vendors', 'collaborators', 'speakers'] as const}>
+        {(kind) => <section><h2>{labels[kind]}s</h2>{picker(kind)}</section>}
+      </For>
+      <Agenda schedule={schedule} set={setSchedule} zone={event.timeZone} />
       <section>
         <h2>Calendar Alerts</h2>
         <p>Included in downloaded .ics files. Calendar app settings may override alerts.</p>
@@ -498,18 +504,19 @@ export function EventEditor(props: {
                 disabled={event.reminders.includes(n)}
                 onClick={() => addReminder(n)}
               >
-                {n === 10080 ? '1 week before' : reminderText(n)}
+                <Icon name="plus" /> {n === 10080 ? '1 Week Before' : reminderText(n).replace(/\b[a-z]/g, c => c.toUpperCase())}
               </button>
             )}
           </For>
         </div>
         <div class="admin-row">
           <label>
-            Custom alert
+            Custom Alert
             <input
               type="number"
               min="1"
               max="525600"
+              placeholder="30"
               value={amount()}
               onInput={(e) => setAmount(e.currentTarget.valueAsNumber)}
             />
@@ -528,15 +535,19 @@ export function EventEditor(props: {
             disabled={!(amount() * unit() > 0 && amount() * unit() <= 525600)}
             onClick={() => addReminder(amount() * unit())}
           >
-            + Add alert
+            <Icon name="plus" /> Add Alert
           </button>
         </div>
-        <For each={event.reminders}>
+        <div class="admin-alerts"><For each={event.reminders}>
           {(n) => (
-            <div class="admin-line">
-              {reminderText(n)}
+            <div class="admin-alert-row">
+              <div class="admin-alert">
+                <Icon name="time" />
+                <span>{reminderText(n)}</span>
+              </div>
               <button
                 type="button"
+                class="admin-secondary admin-square admin-remove"
                 aria-label={'Remove ' + reminderText(n)}
                 onClick={() =>
                   set(
@@ -549,9 +560,11 @@ export function EventEditor(props: {
               </button>
             </div>
           )}
-        </For>
+        </For></div>
       </section>
+      <Show when={!props.template}><EventPhotos items={event.gallery || []} change={items=>set('gallery',items)}/></Show>
       <div class="admin-save">
+        <Show when={notice()}><p role="status">{notice()}</p></Show>
         <Show when={error() && !scheduling()}>
           <p role="alert">{error()}</p>
         </Show>
@@ -561,46 +574,57 @@ export function EventEditor(props: {
         <Show when={initial.publish_at && live() && dirty()}>
           <p role="status">This event is live. Save changes to update the public listing.</p>
         </Show>
-        <div class="admin-tools">
-          <Show when={!live()}>
-            <span class="draft-status" role="status">
-              {saving() ? 'Saving…' : failed() ? 'Couldn’t save · ' + failed() : dirty() ? 'Unsaved changes'
-                : version().updated_at ? savedTime(version().updated_at!) : 'New draft'}
-              <Show when={failed() && !saving()}>
-                <button type="button" class="admin-link" onClick={() => void flush()}>Retry</button>
-              </Show>
-            </span>
-          </Show>
-          <EventPreview event={currentEvent} workspace={props.workspace} />
-          <Show when={!live()}>
-            <button class="admin-secondary" type="button" onClick={openSchedule}>{props.scheduled ? 'Reschedule' : 'Schedule'}</button>
-          </Show>
-          <Show when={initial.published}>
-            <button class="admin-secondary" type="button" onClick={() => void save(false)}>
-              {props.scheduled ? 'Cancel schedule' : 'Unpublish'}
+        <Show when={!props.template}>
+          <div class="admin-group" role="group" aria-label="Event actions">
+            <Show when={may('templates.create')}>
+              <button type="button" class="admin-secondary" onClick={saveTemplate}><Icon name="save" /> Save as Template</button>
+            </Show>
+            <PreviewLink href={props.path + "/preview"} />
+            <Show when={version().id && may('attendees.read')}>
+              <a class="admin-secondary" href={'/admin/events/' + version().id + '/attendance'}><Icon name="attendance" /> Attendance</a>
+            </Show>
+            <Show when={may('events.publish') && !live()}>
+              <button class="admin-secondary" type="button" onClick={openSchedule}><Icon name="date" /> {props.scheduled ? 'Reschedule' : 'Schedule'}</button>
+              <button class="admin-secondary admin-publish" type="button" onClick={() => void save(true)}>
+                <Icon name="globe" /> {props.scheduled ? 'Publish Now' : 'Publish'}
+              </button>
+            </Show>
+            <Show when={may('events.publish') && initial.published}>
+              <button class="admin-secondary admin-takedown" type="button" onClick={() => void save(false)}>
+                <Icon name={props.scheduled ? 'close' : 'unpublish'} />{' '}
+                {props.scheduled ? 'Cancel Schedule' : 'Unpublish'}
+              </button>
+            </Show>
+          </div>
+        </Show>
+        <Switch>
+          <Match when={props.template}>
+            <button type="button" class="button" disabled={!templateName().trim()} onClick={saveTemplate}>
+              <Icon name="save" /> Save Template
             </button>
-          </Show>
-          <button class="button" type="button" onClick={() => void save(true)}>
-            {props.scheduled ? 'Publish now' : live() ? 'Save changes' : 'Publish event'}
-          </button>
-        </div>
+          </Match>
+          <Match when={!live()}>
+            <button type="button" class="button" onClick={() => void saveDraft()}><Icon name="save" /> Save Event</button>
+          </Match>
+          <Match when={may('events.publish')}>
+            <button type="button" class="button" onClick={() => void saveLive()}><Icon name="save" /> Save Changes</button>
+          </Match>
+        </Switch>
       </div>
     </form>
-    <dialog ref={schedule} class="admin-dialog" aria-labelledby="publication-title"
-      onClose={() => { setScheduling(false); setError(''); }}
-      onCancel={e => { if (busy()) e.preventDefault(); }}>
+    <Show when={scheduling()}><AdminDialog title={props.scheduled ? 'Reschedule Publication' : 'Schedule Publication'}
+      close={closeSchedule} busy={busy()}>
       <form onSubmit={e => { e.preventDefault(); void save(true, date()); }}>
-        <h2 id="publication-title">{props.scheduled ? 'Reschedule publication' : 'Schedule publication'}</h2>
-        <label>Publish date and time ({event.timeZone})
+        <label>Publish Date and Time ({event.timeZone})
           <input type="datetime-local" required value={date()} onInput={e => { setDate(e.currentTarget.value); setError(''); }}/>
         </label>
         <Show when={publication()}>{time => <p>Goes live on {publicationTime(time(), event.timeZone)}.</p>}</Show>
-        <Show when={scheduling() && error()}><p role="alert">{error()}</p></Show>
-        <div class="admin-tools">
-          <button type="button" class="admin-secondary" disabled={busy()} onClick={() => schedule.close()}>Cancel</button>
-          <button class="button" disabled={busy()}>Confirm schedule</button>
+        <Show when={error()}><p role="alert">{error()}</p></Show>
+        <div class="admin-dialog-actions">
+          <button type="button" class="admin-secondary" disabled={busy()} onClick={closeSchedule}>Cancel</button>
+          <button class="button" disabled={busy()}>Confirm Schedule</button>
         </div>
       </form>
-    </dialog>
+    </AdminDialog></Show>
   </>);
 }

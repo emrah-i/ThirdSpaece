@@ -1,9 +1,10 @@
 import { createEffect, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
-import { Gallery, Photo } from '../components/Media';
+import { PhotoMosaic } from '../components/PhotoMosaic';
+import { Gallery } from '../components/Media';
 import { Icon } from '../components/Icon';
 import { Ribbon } from '../components/Ribbon';
 import { EventList } from '../components/EventList';
-import { audiences, heroTitles, mosaic, questions, values } from '../content/community';
+import { audiences, heroTitles, questions, values } from '../content/community';
 
 function HeroTitle() {
   const [step, setStep] = createSignal(0);
@@ -45,8 +46,8 @@ function HeroTitle() {
 function Hero() {
   return <section class="hero">
     <div class="shell">
+      <p class="eyebrow">A shared space in an individual world</p>
       <header class="title-glow">
-        <p class="eyebrow">A shared space in an individual world</p>
         <HeroTitle/>
         <p class="lead">Coffee meetups, career nights, workshops and good company across the DMV and PA. Rooted in Islamic values. Open to everyone.</p>
       </header>
@@ -60,62 +61,10 @@ function Hero() {
 }
 
 function SectionIntro(props: { title: string; highlight: string; lead?: string }) {
-  return <header class="page-intro">
+  return <header class="page-intro title-glow">
     <h2>{props.title} <span class="text-space-blue">{props.highlight}</span></h2>
     {props.lead && <p class="lead">{props.lead}</p>}
   </header>;
-}
-
-function PhotoMosaic() {
-  let dialog!: HTMLDialogElement;
-  let trigger: HTMLButtonElement;
-  let touch: Touch | undefined;
-  const [index, setIndex] = createSignal<number>();
-  const move = (step: number) => setIndex(i => (i! + step + mosaic.length) % mosaic.length);
-  function close() {
-    if (dialog.getAnimations().some(animation => animation.effect?.getTiming().direction === 'reverse')) return;
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return dialog.close();
-    const fade = dialog.animate({ opacity: [0, 1] }, { duration: 150, direction: 'reverse' });
-    fade.onfinish = () => dialog.close();
-  }
-
-  return <>
-    <div class="photo-mosaic">
-      <For each={mosaic}>{(name, i) => <button aria-haspopup="dialog" onClick={e => {
-        trigger = e.currentTarget;
-        setIndex(i());
-        dialog.showModal();
-      }}>
-        <Photo name={name} sizes="(max-width: 767px) 50vw, (max-width: 1264px) 33vw, 390px"/>
-      </button>}</For>
-    </div>
-    <dialog class="lightbox" ref={dialog} aria-label="Community photos"
-      onClose={() => { setIndex(undefined); trigger.focus({ preventScroll: true }); }}
-      onCancel={e => { e.preventDefault(); close(); }}
-      onClick={e => { if (e.target === dialog) close(); }}
-      onKeyDown={e => {
-        if (e.key === 'ArrowLeft') move(-1);
-        if (e.key === 'ArrowRight') move(1);
-      }}
-      onTouchStart={e => { touch = e.touches.length === 1 ? e.touches[0] : undefined; }}
-      onTouchEnd={e => {
-        if (!touch) return;
-        const dx = e.changedTouches[0].clientX - touch.clientX;
-        const dy = e.changedTouches[0].clientY - touch.clientY;
-        if (Math.abs(dx) > Math.max(45, Math.abs(dy))) move(dx < 0 ? 1 : -1);
-        touch = undefined;
-      }}>
-      <button aria-label="Close photos" onClick={close}><Icon name="close"/></button>
-      <Show when={index() !== undefined}>
-        <Photo name={mosaic[index()!]} sizes="100vw" eager/>
-        <div>
-          <button aria-label="Previous photo" onClick={() => move(-1)}><Icon name="arrow-left"/></button>
-          <span aria-live="polite">{index()! + 1} / {mosaic.length}</span>
-          <button aria-label="Next photo" onClick={() => move(1)}><Icon name="arrow-right"/></button>
-        </div>
-      </Show>
-    </dialog>
-  </>;
 }
 
 function toggleAnswer(event: MouseEvent) {
@@ -153,7 +102,6 @@ export default function Home() {
     <section class="shell block-space" id="events">
       <SectionIntro title="Upcoming" highlight="Events"
         lead="Find your next coffee meetup, workshop or night out across the DMV and PA"/>
-      <p class="mb-6 text-center text-silver">Coming solo? You’re always welcome.</p>
       <EventList preview/>
       <a class="text-link calendar-link" href="/events"><span class="link-label">Full Calendar</span> <Icon name="arrow-right"/></a>
     </section>

@@ -1,140 +1,89 @@
-import { createSignal, onMount, Show, For } from 'solid-js';
+import { createSignal, For, Show } from 'solid-js';
 import type { AdminEvent, Workspace } from '../shared/admin';
-import { api, labels, localTime } from './editor';
+import { AdminDialog } from './Dialog';
+import { api, missingForPublication, publicationQuestion } from './editor';
+import { EventFrame, previewListing } from './EventPreview';
+import { Icon } from '../components/Icon';
+import { EventDetails } from '../components/EventDetails';
 
-export type EventAction = { event: AdminEvent; action: 'archive' | 'restore' | 'delete' | 'view' };
+export type EventAction = { event: AdminEvent; action: 'archive' | 'restore' | 'delete' | 'view' | 'publish' | 'unpublish' };
+
+/** An archived event as visitors saw it. */
+export function ArchivedEvent(props: { event: AdminEvent; workspace: Workspace; close: () => void }) {
+  return (
+    <AdminDialog title="Archived Event" class="admin-archived" close={props.close}>
+      <EventFrame escape={props.close}><EventDetails preview={previewListing(props.event, props.workspace)} /></EventFrame>
+    </AdminDialog>
+  );
+}
 
 export function EventDialog(props: {
-  selection: EventAction;
-  workspace: Workspace;
+  selection: { event: AdminEvent; action: Exclude<EventAction['action'], 'view'>; scheduled: boolean };
   close: () => void;
   done: (text: string) => void;
 }) {
-  const { event: e, action } = props.selection;
+  const { event: e, action, scheduled } = props.selection;
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal('');
-  let dialog!: HTMLDialogElement;
-  onMount(() => dialog.showModal());
-  function close() {
-    if (busy()) return;
-    dialog.close();
-    props.close();
-  }
+  // Repeating an uncertain save must not count as a second change.
+  const write_id = crypto.randomUUID();
+  const missing = action === 'publish' ? missingForPublication(e) : [];
   async function submit() {
-    if (busy() || action === 'view') return;
+    if (busy()) return;
     setBusy(true);
     setError('');
     try {
       const path = 'events/' + e.id;
       if (action === 'delete') await api(path, undefined, 'DELETE');
+      else if (action === 'publish' || action === 'unpublish')
+        await api('events', { ...e, published: action === 'publish', publish_at: null, from_schedule: scheduled, write_id });
       else await api(path + '/' + action, {});
-      dialog.close();
-      props.done({ archive: 'Archived', restore: 'Restored', delete: 'Deleted' }[action] + ' “' + e.title + '”.');
+      props.done({
+        archive: 'Archived', restore: 'Restored', delete: 'Deleted', publish: 'Published',
+        unpublish: scheduled ? 'Canceled the schedule for' : 'Unpublished',
+      }[action] + ' “' + e.title + '”.');
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);
     }
   }
-  const heading = {
-    archive: 'Archive Event',
-    restore: 'Restore Event',
-    delete: 'Delete Event',
-    view: 'Archived Event',
-  }[action];
-  const description = {
-    archive: e.published
-      ? 'This event will disappear from the public calendar. You can restore it from Archived Events.'
-      : 'This draft will move to Archived Events. You can restore it later.',
-    restore: e.was_published
+  const question: { title: string; action: string; cancel?: string; destructive?: boolean; message: string } = {
+    archive: () => ({ title: 'Archive Event', action: 'Archive Event', message: e.published
+      ? 'This event will disappear from the public calendar. You can restore it from the Archived tab.'
+      : 'This draft will move to the Archived tab. You can restore it later.' }),
+    restore: () => ({ title: 'Restore Event', action: 'Restore Event', message: e.was_published
       ? 'This event will be visible again in Past Events.'
-      : 'This event will return to Drafts and stay private.',
-    delete: 'This will permanently delete the event. This action cannot be undone.',
-    view: e.was_published ? 'Previously published' : 'Previously a draft',
-  }[action];
-  const venue = e.venue_id ? props.workspace.venues.find((v) => v.id === e.venue_id)?.data : e.address;
+      : 'This event will return to Drafts and stay private.' }),
+    delete: () => ({ title: 'Delete Event', action: 'Delete Permanently', destructive: true,
+      message: 'This will permanently delete the event. This action cannot be undone.' }),
+    publish: () => publicationQuestion(true, scheduled),
+    unpublish: () => publicationQuestion(false, scheduled),
+  }[action]();
   return (
-    <dialog
-      class="admin-dialog admin-confirm"
-      ref={dialog}
-      aria-labelledby="action-heading"
-      aria-describedby="action-detail"
-      onCancel={(ev) => {
-        ev.preventDefault();
-        close();
-      }}
-    >
-      <h2 id="action-heading">{heading}</h2>
+    <AdminDialog title={question.title} class="admin-confirm" describedby="action-detail" close={props.close} busy={busy()}>
       <div id="action-detail">
         <h3>{e.title}</h3>
-        <p>{description}</p>
+        <Show when={missing.length} fallback={<p>{question.message}</p>}>
+          <p>This event isn’t ready to publish yet.</p>
+          <ul class="admin-needs"><For each={missing}>{item => <li>{item}</li>}</For></ul>
+        </Show>
       </div>
-      <Show when={action === 'view'}>
-        <Show when={e.photo}>
-          {(photo) => (
-            <img
-              class="admin-thumb"
-              alt="Event cover"
-              src={photo().startsWith('/') ? photo() : '/images/' + photo() + '-560.webp'}
-            />
-          )}
-        </Show>
-        <p>
-          {localTime(e.start, e.timeZone, e.allDay).replace('T', ' ')} –{' '}
-          {localTime(e.end, e.timeZone, e.allDay, true).replace('T', ' ')} · {e.timeZone}
-        </p>
-        <p>
-          {Object.values(venue ?? {})
-            .filter(Boolean)
-            .join(', ')}{' '}
-          {e.locationHidden ? '(hidden)' : ''}
-        </p>
-        <For each={['hosts', 'vendors', 'speakers'] as const}>
-          {(kind) => (
-            <Show when={e[kind].length}>
-              <p>
-                {labels[kind]}s ·{' '}
-                {e[kind].map((id) => props.workspace[kind].find((r) => r.id === id)?.data.name).join(', ')}
-              </p>
-            </Show>
-          )}
-        </For>
-        <p>{e.summary}</p>
-        <p>{e.description}</p>
-        <p>{e.whatToExpect}</p>
-        <p>{e.recap}</p>
-        <For each={e.agenda}>
-          {(row) => (
-            <p>
-              +{row[0]} min · {row.slice(1).join(' · ')}
-            </p>
-          )}
-        </For>
-        <Show when={e.reminders.length}>
-          <p>Alerts · {e.reminders.join(', ')} minutes before</p>
-        </Show>
-        <p>{e.url}</p>
-        <Show when={e.registrationClosed}>
-          <p>Registration closed</p>
-        </Show>
-      </Show>
       <Show when={error()}>
         <p role="alert">{error()}</p>
       </Show>
-      <div class="admin-tools">
-        <button class="admin-secondary" disabled={busy()} onClick={close}>
-          {action === 'view' ? 'Close' : 'Cancel'}
-        </button>
-        <Show when={action !== 'view'}>
+      <div class="admin-dialog-actions">
+        <button class="admin-secondary" disabled={busy()} onClick={props.close}>{question.cancel ?? 'Cancel'}</button>
+        <Show when={!missing.length} fallback={<a class="button" href={'/admin/events/' + e.id + '/edit'}><Icon name="edit" /> Edit Event</a>}>
           <button
             class="button"
-            classList={{ 'admin-destructive': action === 'delete' }}
+            classList={{ 'admin-destructive': question.destructive }}
             disabled={busy()}
             onClick={submit}
           >
-            {busy() ? 'Working…' : action === 'delete' ? 'Delete Permanently' : heading}
+            {busy() ? 'Working…' : question.action}
           </button>
         </Show>
       </div>
-    </dialog>
+    </AdminDialog>
   );
 }

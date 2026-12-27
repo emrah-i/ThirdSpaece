@@ -30,5 +30,7 @@ export default defineConfig({
     { name: 'webkit', use: { ...devices['Desktop Safari'], ...desktop } },
     { name: 'android', use: devices['Pixel 7'] },
     { name: 'iphone', use: devices['iPhone 13'] },
+    // The other specs already run at phone and desktop sizes in this browser.
+    { name: 'ipad', use: devices['iPad (gen 7)'], testMatch: /(responsive|consistency)\.spec\.ts/ },
   ],
 });

@@ -1,0 +1,66 @@
+.attendance-page, .attendance-form { display: grid; gap: 16px; }
+.attendance-page > section { min-width: 0; }
+.attendance-filters label { flex: 1 1 180px; }
+.attendance-filters label:first-child { flex-grow: 3; }
+/* Part of the sentence, so it wraps with the title and date and leaves the line height alone. */
+.attendance-page .admin-main a.attendance-luma { display: inline; padding: 4px 0; overflow-wrap: anywhere; }
+.attendance-luma .icon { margin-left: 6px; vertical-align: -1px; }
+.attendance-name { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.admin-dialog .attendance-name > label[for] { flex: 0 1 auto; }
+.attendance-name .admin-switch button { padding-inline: 12px; }
+/* Only a custom name can be typed. */
+.admin-dialog .attendance-name input:read-only { background: transparent; border-color: var(--field-line); color: var(--muted); cursor: default; }
+.attendance-wide { grid-column: 1 / -1; }
+.attendance-label-settings { margin-top: 12px; }
+/* Matches the height and bottom edge of the field beside it. */
+.attendance-label-settings > button { align-self: end; height: 44px; }
+.attendance-preview { width: min(100%, 360px); margin-inline: auto; overflow: hidden; background: white; }
+.attendance-preview .attendance-tag { transform: scale(var(--scale)); transform-origin: top left; }
+.attendance-tag {
+  background: white;
+  color: black;
+  container-type: inline-size;
+  font-family: Arial, sans-serif;
+}
+.attendance-tag-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  gap: 1cqw;
+  width: 100%;
+  height: 100%;
+  padding: 5%;
+  overflow: hidden;
+  text-align: center;
+  overflow-wrap: anywhere;
+  line-height: 1.12;
+}
+.attendance-tag-name { font-weight: 750; }
+.attendance-tag-role {
+  font-size: 3.8cqw;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+}
+.attendance-tag-detail { font-size: 3.8cqw; }
+/* Specific enough to beat the general dialog image rule, so the preview and the print match. */
+.attendance-tag .attendance-tag-inner img { width: auto; max-width: 100%; height: 13cqw; margin: 0; object-fit: contain; filter: grayscale(1); }
+.attendance-print { display: none; }
+@media (max-width: 560px) {
+  .attendance-name .admin-switch { flex: 1 1 100%; }
+  .attendance-name .admin-switch button { flex: 1 1 auto; padding-inline: 6px; }
+}
+@media print {
+  html:has(.attendance-print), body:has(.attendance-print) {
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+    background: white !important;
+    overflow: visible !important;
+  }
+  body:has(.attendance-print) > :not(:has(.attendance-print)) { display: none !important; }
+  .attendance-print { display: block !important; }
+  .attendance-print .attendance-tag { margin: 0; break-inside: avoid; }
+}

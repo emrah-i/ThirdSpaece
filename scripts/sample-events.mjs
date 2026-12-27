@@ -4,16 +4,52 @@ export function sampleEvents() {
     name, bio, portrait: '/images/' + photo + '-560.webp', focus, zoom,
   });
   const maya = speaker('Maya Ellis', 'Neighborhood organizer who hosts coffee walks and welcome tables for new arrivals.', 'coffee-meetup', '22% 23%', 3);
+  maya.socialLinks = [
+    { platform: 'instagram', url: 'https://www.instagram.com/' },
+    { platform: 'linkedin', url: 'https://www.linkedin.com/' },
+  ];
   const sam = speaker('Sam Noor', 'Software engineer and mentor who helps first-time builders turn sketches into working demos.', 'coffee-meetup', '76% 24%', 3.4);
   const nina = speaker('Nina Brooks', 'Product designer who runs hands-on critiques for students and independent creatives.', 'workshop', '30% 23%', 4);
   const theo = speaker('Theo Lane', 'Founder of a community studio bringing small teams together through collaborative games.', 'friends-at-the-table', '67% 30%', 2.8);
   const imani = speaker('Imani Reed', 'Career coach helping people navigate interviews and changes of direction.', 'career-chat', '78% 30%', 3);
   const claire = speaker('Claire West', 'Photographer and writer documenting everyday life around the DMV.', 'laughing', '49% 25%', 2.2);
   const instagram = 'https://www.instagram.com/';
+  const community = [
+    { platform: 'instagram', url: instagram },
+    { platform: 'tiktok', url: 'https://www.tiktok.com/' },
+    { platform: 'website', url: 'https://luma.com/' },
+  ];
+  const hostBios = {
+    'Third Spæce': 'Community group in the DMV and PA that brings people together through coffee meetups, career nights, workshops and hackathons.',
+    'Build Guild': 'Community of designers and developers in the DMV area that runs hackathons and team design sprints.',
+    'First Draft': 'Founder community in the DMV area where people starting something new trade ideas, feedback and introductions.',
+    'Ink Circle': 'Creative community in the DMV area that hosts talks with writers, photographers and designers.',
+    'Next Step DMV': 'Career community in the DMV area that hosts networking nights, roundtables and mentoring conversations.',
+    'Open Sketch': 'Design community in the DMV area that runs portfolio reviews and hands-on creative workshops.',
+    'Parkside Club': 'Outdoor social club in the DMV area that organizes lawn games, picnics and park meetups.',
+    'Porchlight Club': 'Neighborhood club in the DMV area that hosts coffee mornings and welcomes new arrivals.',
+    'Table Twelve': 'Tabletop gaming group in the DMV area that hosts game nights and teaches new players.',
+  };
+  const vendorBios = {
+    'Byte Bites': 'Snack vendor in the DMV area serving finger food and drinks at hackathons and workshops.',
+    'Canal Studio': 'Creative studio in Bethesda, MD that provides workspace and equipment for workshops and hackathons.',
+    'Cider & Co': 'Drinks vendor in the DMV area serving hot and cold sweet cider at evening events.',
+    'Daybreak Coffee': 'Coffee vendor in the DMV area serving espresso, pour-overs and cold brew at events.',
+    'Elm Café': 'Neighborhood café in Washington, DC serving coffee, tea and light breakfast.',
+    'Garden Court': 'Courtyard space in Falls Church, VA that provides outdoor seating and lawn games for gatherings.',
+    'Juniper Reading Room': 'Reading room in Washington, DC that provides a quiet space for coffee mornings and small groups.',
+    'Juniper Snacks': 'Snack vendor in the DMV area serving small bites, sweets and cold drinks at community events.',
+    'Lantern House': 'Gathering space in Silver Spring, MD that provides rooms for talks and game nights.',
+    'Maple Hall': 'Event hall in Rockville, MD that provides space and seating for networking nights.',
+    'Northline Commons': 'Shared workspace in Arlington, VA that provides rooms for career events and networking.',
+    'Paper Finch': 'Stationery vendor in the DMV area offering notebooks, prints and paper goods.',
+    'Rowhouse Studio': 'Creative studio in Washington, DC that provides space for talks and small exhibitions.',
+    'Stack Workshop': 'Maker space in Alexandria, VA that provides worktables and tools for team projects.',
+  };
   function people(host, venue, vendor, speakers) {
     return {
-      hosts: [{ name: 'Third Spæce', socialUrl: instagram }, { name: host, socialUrl: 'https://www.linkedin.com/' }],
-      vendors: [{ name: venue, socialUrl: instagram }, { name: vendor, socialUrl: 'https://www.tiktok.com/' }],
+      hosts: [{ name: 'Third Spæce', bio: hostBios['Third Spæce'], socialUrl: instagram, socialLinks: community }, { name: host, bio: hostBios[host], socialUrl: 'https://www.linkedin.com/' }],
+      vendors: [{ name: venue, bio: vendorBios[venue], socialUrl: instagram }, { name: vendor, bio: vendorBios[vendor], socialUrl: 'https://www.tiktok.com/' }],
       speakers,
     };
   }
@@ -186,4 +222,41 @@ The hosts collected the suggested stops and marked a few shaded places where the
   const upcoming = events.map((event, i) => sampleListing({ ...event, url: 'https://luma.com/' }, i + 1));
   const pastEvents = past.map((event, i) => sampleListing(event, -(i + 1), i % 4));
   return [...upcoming, ...pastEvents];
+}
+
+/** Archived events and templates, which only appear in the admin portal. */
+export function sampleAdminRecords() {
+  const past = sampleEvents().filter(event => event.id.startsWith('sample-past-'));
+  const archive = (n, source, daysAgo, was_published, changes) => {
+    const start = new Date(past[source].start);
+    start.setDate(start.getDate() - daysAgo);
+    const length = Date.parse(past[source].end) - Date.parse(past[source].start);
+    const id = 'sample-archived-' + n;
+    return { ...past[source], ...changes, id, seed_key: id, was_published,
+      start: start.toISOString(), end: new Date(start.getTime() + length).toISOString() };
+  };
+  const template = (name, templateSummary, source, reminders, address) => {
+    const { title, summary, description, photo, agenda } = past[source];
+    const clock = (value) => new Date(value).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'America/New_York' });
+    // Templates keep times without dates.
+    const days = [{ date: '', start: clock(past[source].start), end: clock(past[source].end) }];
+    return { name, summary: templateSummary, event: {
+      title, summary, description, whatToExpect: '', photo, crop: null, timeZone: 'America/New_York', allDay: false, agenda, reminders,
+      locationHidden: false, area: false, label: '', address, venue_id: null,
+      hosts: [], vendors: [], collaborators: [], collaboratorRoles: {}, speakers: [],
+      start: null, end: null, days, url: '', registrationClosed: false, published: false, recap: '', gallery: [],
+    } };
+  };
+  return {
+    archived: [
+      archive(1, 7, 90, true, { title: 'Neighborhood Lawn Games', summary: 'Neighbors met for lawn games and a picnic in the shade.' }),
+      archive(2, 0, 120, true, { title: 'Rooftop Coffee Morning', summary: 'A quiet morning for trading neighborhood recommendations.' }),
+      archive(3, 1, 60, false, { title: 'Poster Design Night', summary: 'A workshop that was planned but never announced.' }),
+    ],
+    templates: [
+      template('Monthly Coffee Meetup', 'Casual morning meetups at a café or reading room.', 0, [1440, 60], { name: 'Juniper Reading Room', city: 'Washington', state: 'DC' }),
+      template('Portfolio Workshop', 'Small-group feedback sessions for works in progress.', 1, [1440], { name: 'Canal Studio', city: 'Bethesda', state: 'MD' }),
+      template('Community Game Night', 'Relaxed evenings with several game tables.', 3, [1440, 60], { name: 'Lantern House', city: 'Silver Spring', state: 'MD' }),
+    ],
+  };
 }
