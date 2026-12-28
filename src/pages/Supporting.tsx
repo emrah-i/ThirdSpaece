@@ -87,13 +87,27 @@ export function Policies(props: {privacy?: boolean}) {
   </article>;
 }
 
+/** Where the QR code on the banner leads. */
+export function QrCode() {
+  return <section class="shell inner focused">
+    <h1 class="sr-only">QR Code</h1>
+    <img class="qr-photo" src="/images/qr-code-cat.png" width="176" height="189"
+      alt="White kitten standing upright in a knit cap, holding prayer beads and a small book"/>
+  </section>;
+}
+
 export function Missing() {
   return <section class="shell inner focused">
-    <p class="eyebrow">404</p>
+    <p class="eyebrow">404: Page Not Found</p>
     <header class="title-glow">
-      <h1>Lost in Spæce?</h1>
-      <p class="lead">We couldn’t find that page. There’s still a seat for you.</p>
+      <h1>A Whole Lot of <span class="text-space-blue">Nothing</span></h1>
+      <picture>
+        <source media="(prefers-reduced-motion: reduce)" srcset="/images/nothing-here-still.webp"/>
+        <img class="missing-photo" src="/images/nothing-here.webp" width="490" height="476"
+          alt="Man in a black suit looking around, confused, with a coat over his arm"/>
+      </picture>
+      <p class="lead">Enough nothing. Let’s find you something to do.</p>
     </header>
-    <div class="actions mt-6"><a class="button" href="/">Back Home</a><a class="button" href="/events">See Events</a></div>
+    <div class="actions mt-6"><a class="button" href="/"><Icon name="house"/>Back Home</a><a class="button" href="/events"><Icon name="date"/>See Events</a></div>
   </section>;
 }

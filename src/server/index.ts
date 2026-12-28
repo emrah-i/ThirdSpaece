@@ -72,6 +72,9 @@ export default {
       response = await handler.fetch!(request, env, ctx);
     } else if (path === '/partners' || path === '/partners/') {
       response = new Response(null, { status: 308, headers: { Location: '/contact' + url.search } });
+    } else if (path !== '/qr-code' && path.toLowerCase() === '/qr-code') {
+      // The address may be typed or printed as /QR-code.
+      response = new Response(null, { status: 308, headers: { Location: '/qr-code' + url.search } });
     } else if (path === '/event-detail') {
       response = new Response(null, { status: 302, headers: { Location: '/events' } });
     } else if (detail) {

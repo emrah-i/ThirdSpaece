@@ -2,7 +2,7 @@ import { createSignal, For, onCleanup, onMount } from 'solid-js';
 import type { Route } from './shared/pages';
 import site from './content/site.json';
 import Home from './pages/Home';
-import { About, Contact, Events, Policies, Missing } from './pages/Supporting';
+import { About, Contact, Events, Policies, Missing, QrCode } from './pages/Supporting';
 import { Confirm, Newsletter } from './components/Forms';
 import { Icon } from './components/Icon';
 import { EventDetails } from './components/EventDetails';
@@ -77,6 +77,7 @@ function Page(props: {path: Route}) {
     case '/contact': return <Contact/>;
     case '/privacy': return <Policies privacy/>;
     case '/terms': return <Policies/>;
+    case '/qr-code': return <QrCode/>;
     case '/confirm': return <Confirm/>;
     default: return <Missing/>;
   }
@@ -87,7 +88,7 @@ export default function App(props: { path: Route }) {
     <a class="skip" href="#main">Skip to content</a>
     <Header path={props.path}/>
     <main id="main" tabindex="-1" class="atmosphere" classList={{
-      'full-grain': ['/', '/events', '/event-detail', '/about', '/contact'].includes(props.path),
+      'full-grain': ['/', '/events', '/event-detail', '/about', '/contact', '/qr-code'].includes(props.path),
     }}>
       <Page path={props.path}/>
       <div id="newsletter" tabindex="-1" class="shell newsletter-section block-space border-t border-charcoal">

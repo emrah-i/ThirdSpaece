@@ -7,7 +7,7 @@ import { brokenImages, portal, visit } from './helpers';
 const social = (host: string) => /(^|\.)(instagram|tiktok|facebook|linkedin)\.com$/.test(host);
 /** Either word keeps the other site from controlling this page. */
 const safe = /noopener|noreferrer/;
-const publicPages = ['/', '/events', '/about', '/contact', '/privacy', '/terms', '/confirm', '/unknown-page'];
+const publicPages = ['/', '/events', '/about', '/contact', '/privacy', '/terms', '/confirm', '/qr-code', '/unknown-page'];
 
 test('every public link leads somewhere, and other sites open safely', async ({ page, request, browserName, isMobile }) => {
   test.skip(browserName !== 'chromium' || isMobile, 'Links are the same in every browser.');
@@ -65,6 +65,7 @@ test('old and unknown addresses are handled', async ({ request, browserName, isM
   test.skip(browserName !== 'chromium' || isMobile, 'The server answers every browser the same way.');
   for (const [from, status, to] of [
     ['/partners', 308, '/contact'], ['/partners/?type=host', 308, '/contact?type=host'], ['/event-detail', 302, '/events'],
+    ['/QR-code', 308, '/qr-code'], ['/QR-Code?ref=banner', 308, '/qr-code?ref=banner'],
     ['/events/legacy-link', 308, '/events/meetup-fa3902'], ['/events/sample-past-1', 308, '/events/neighborhood-coffee-meetup-a47023'],
   ] as const) {
     const response = await request.get(from, { maxRedirects: 0 });
@@ -82,7 +83,7 @@ test('the sitemap lists every page meant for search engines', async ({ browserNa
   const file = 'dist/client/sitemap.xml';
   test.skip(browserName !== 'chromium' || isMobile || !existsSync(file), 'Needs a production build.');
   const listed = [...readFileSync(file, 'utf8').matchAll(/<loc>(.*?)<\/loc>/g)].map(([, url]) => url);
-  const hidden = ['/404', '/confirm', '/event-detail'];
+  const hidden = ['/404', '/confirm', '/qr-code', '/event-detail'];
   expect(listed).toEqual(Object.keys(sitePages).filter(path => !hidden.includes(path)).map(path => new URL(path, site.url).href));
 });
 

@@ -3,7 +3,7 @@ const url = new URL(process.env.THIRD_SPAECE_TEST_URL || 'http://127.0.0.1:8787'
 assert(['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname));
 const get = path => fetch(new URL(path, url));
 assert.deepEqual(await (await get('/api/health')).json(), { ok: true });
-for (const path of ['/', '/about', '/events', '/contact', '/terms', '/privacy', '/confirm', '/missing']) {
+for (const path of ['/', '/about', '/events', '/contact', '/terms', '/privacy', '/confirm', '/qr-code', '/missing']) {
   const res = await get(path);
   assert.equal(res.status, path === '/missing' ? 404 : 200, path);
   assert.match(res.headers.get('x-robots-tag') || '', /noindex/);

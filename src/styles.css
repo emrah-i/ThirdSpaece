@@ -659,6 +659,10 @@ details[open]:not(.closing) .faq-toggle .icon:last-child { opacity: 1; }
 .policy, .focused { max-width: 720px; }
 .focused { margin-block: 6vh; }
 .focused .button { justify-self: center; }
+/* The man stands left of the middle of his frame, with empty space above his head. This centers him and evens out the gaps. */
+.missing-photo { width: min(300px, 80%); height: auto; margin: 4px auto 26px; translate: 6% 0; }
+picture:has(.missing-photo) + .lead { margin-top: 0; }
+.qr-photo { width: min(440px, 100%); height: auto; margin-inline: auto; }
 .policy p { line-height: 1.7; }
 .form { display: grid; gap: 16px; }
 .form label { display: grid; gap: 6px; font-weight: 600; font-size: .9375rem; min-width: 0; }
@@ -763,6 +767,7 @@ textarea { resize: vertical; }
   .hero h1 { font-size: 2.5rem; letter-spacing: -.016em; }
   .hero .actions { margin-top: 18px; gap: 16px; }
   .hero .button { padding-inline: 14px; }
+  .missing-photo { margin-top: 9px; }
   .eyebrow { font-size: .6875rem; }
   .gallery { margin-top: 28px; }
   .photo-track { --slide-size: 84%; height: clamp(260px, 94vw, 390px); }

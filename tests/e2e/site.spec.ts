@@ -767,7 +767,7 @@ test('all page layouts fit their viewport with prerendered headings', async ({ p
   const widths = browserName === 'chromium' && !isMobile ? [320,375,680,768,900,1024,1512] : [page.viewportSize()!.width];
   for (const width of widths) {
     await page.setViewportSize({ width, height: width >= 1400 ? 1200 : 850 });
-    for (const path of ['/', '/events', '/about', '/contact', '/confirm', '/privacy', '/terms', '/unknown-page']) {
+    for (const path of ['/', '/events', '/about', '/contact', '/confirm', '/privacy', '/terms', '/qr-code', '/unknown-page']) {
       const response = await page.goto(path);
       expect(response?.status()).toBe(path === '/unknown-page' ? 404 : 200);
       expect(response?.headers()['x-robots-tag']).toContain('noindex');
