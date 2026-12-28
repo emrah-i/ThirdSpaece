@@ -108,7 +108,8 @@
 
 /* Analytics. */
 .social-results { display:grid; gap:20px; min-width:0; transition:opacity var(--action-duration) ease-out; &[aria-busy=true] { opacity:.5; } }
-.social-results .admin-columns { align-items:start; }
+/* Best Day to Post takes the height that By Network leaves, so both columns end together. */
+.social-stack { display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto 1fr; gap:20px; min-width:0; }
 .social-numbers { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr)); gap:16px; margin:0; }
 .social-numbers > div,.social-panel { min-width:0; background:var(--surface); border:1px solid var(--surface-line); border-radius:16px; }
 .social-numbers > div { display:grid; gap:6px; padding:16px 18px; }
@@ -117,7 +118,6 @@
 .social-numbers .social-change { color:var(--muted); font:400 .8125rem/1.35 var(--font-sans); strong { color:white; font-weight:600; } [data-change="+"] { color:var(--success); } [data-change="−"] { color:var(--danger); } }
 .social-panel { display:grid; grid-template-columns:minmax(0,1fr); align-content:start; gap:16px; padding:clamp(14px,1.5vw,20px); h2 { font-size:1.25rem; } }
 .admin .social-none { padding-block:18px; }
-.social-chart-skeleton > span { height:240px; }
 .social-chart { position:relative; height:240px; margin:8px 0 26px; padding-left:44px; font-size:.75rem; color:var(--muted); font-variant-numeric:tabular-nums; }
 .social-axis {
   position:absolute; inset:calc((1 - var(--at)) * 100%) 0 auto; height:0; line-height:0;
@@ -144,6 +144,16 @@
   tbody :is(th,td) { border-top:1px solid var(--line); }
   tbody th { font-weight:600; }
   .icon { width:16px; height:16px; margin-right:10px; vertical-align:-2px; color:var(--muted); }
+}
+/* Its own rows share the panel's spare height. */
+.social-panel.social-best {
+  grid-template-rows:auto auto 1fr; align-content:stretch;
+  strong { font:700 2rem/1.1 var(--font-display); }
+  p { margin-top:6px; }
+  ul { display:grid; grid-auto-rows:minmax(24px,1fr); font-variant-numeric:tabular-nums; }
+  li { display:grid; grid-template-columns:5.6em minmax(0,1fr) 4em; align-items:center; gap:10px; }
+  li > :last-child { text-align:right; }
+  i { height:10px; border-radius:3px; background:linear-gradient(var(--color-space-blue) 0 0) 0 / calc(var(--size) * 100%) 100% no-repeat var(--line); }
 }
 .social-top { > .admin-line:first-child { padding-top:0; } > .admin-line:last-child { padding-bottom:0; border:0; } }
 @media(max-width:560px) {

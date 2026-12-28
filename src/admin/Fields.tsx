@@ -7,6 +7,7 @@ import { Icon } from '../components/Icon';
 import { Portrait } from '../components/Portrait';
 import { AdminDialog } from './Dialog';
 import { api, labels } from './editor';
+import { RemoveButton } from './Order';
 import { CropFrame } from './EventMedia';
 
 const addressFields = ['name', 'region', 'street', 'suite', 'city', 'state', 'zip', 'country'] as const;
@@ -292,16 +293,12 @@ function DirectoryImage(props: {
               <Portrait src={props.value!} framing={props.framing} size={96} alt={props.label} />
             </CropFrame>
             <Show when={!props.readonly}>
-              <div class="image-actions">
+              <RemoveButton class="image-actions" name={props.label} disabled={busy()} remove={() => replace()}>
                 <FileButton text="Replace" label={'Replace ' + props.label} busy={busy()} upload={upload} />
                 <button type="button" class="admin-secondary" aria-expanded={open()} aria-label={'Adjust ' + props.label} onClick={() => setOpen(!open())}>
                   <Icon name="adjust" /> Adjust
                 </button>
-                <button type="button" class="admin-secondary admin-square admin-remove" disabled={busy()}
-                  aria-label={'Remove ' + props.label} title={'Remove ' + props.label} onClick={() => replace()}>
-                  <Icon name="close" />
-                </button>
-              </div>
+              </RemoveButton>
               <Show when={open()}>
                 <div class="image-adjust">
                   <label>
@@ -375,9 +372,7 @@ function SocialLinks(props: {
                 onInput={(e) => props.edit(i, { url: e.currentTarget.value })}
               />
               <Show when={!props.readonly}>
-                <button type="button" class="admin-secondary admin-square admin-remove" aria-label={'Remove social media ' + (i + 1)} onClick={() => remove(i)}>
-                  <Icon name="close" />
-                </button>
+                <RemoveButton name={'social media ' + (i + 1)} remove={() => remove(i)} />
               </Show>
             </div>
           )}

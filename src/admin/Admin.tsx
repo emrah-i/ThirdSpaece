@@ -1,14 +1,16 @@
 import { Featured } from './Promotion';
 import { EventActions } from './EventActions';
 import { EventPreview, previewListing } from './EventPreview';
-import { adminRoute, analyticsPath, attendancePath, templatePath, editorPath, isEditor, login, paths, returnPath, rolesPath, socialEditorPath, subscriberPath, tabFor } from '../shared/adminRoutes';
+import { adminRoute, analyticsPath, attendancePath, templatePath, editorPath, isEditor, login, paths, returnPath, rolesPath, settingsPath, socialEditorPath, subscriberPath, tabFor } from '../shared/adminRoutes';
 import { guestSummary } from '../shared/attendance';
 import { can, canEditEvent, type AdminSession, type Permission } from '../shared/permissions';
 import { AccessPage } from './Access';
+import { SettingsPage } from './Settings';
 import { SubscriberPage, SubscribersPage } from './Subscribers';
 import { SocialPage, socialData, SocialSummary } from './Social';
 import { SocialAnalytics, SocialNumbers } from './SocialAnalytics';
 import { SocialEditor } from './SocialEditor';
+import { PortalSkeleton } from './Skeleton';
 import { StatusTile, StatusWord } from './Status';
 import { InvitePage, isInvite, Logo, SignIn } from './SignIn';
 import { ArchivedEvent, EventDialog, type EventAction } from './EventDialog';
@@ -18,6 +20,7 @@ import { asTemplate, directories, type AdminEvent, type Directory, type RecordIt
 import { api, eventDates, labels, linked, newEvent, publicationTime, readSchedule, templateSchedule } from './editor';
 import { ProfileDialog, type ProfileEdit } from './Fields';
 import { AdminDialog, askText, confirmAction, dismissQuestion, Questions } from './Dialog';
+import { Message, Messages } from './Messages';
 import { EventEditor } from './EventEditor';
 import { Attendance } from './Attendance';
 import './admin.css';
@@ -37,37 +40,6 @@ const title = (text: string) => (text === 'access' ? 'Admin' : text === 'social'
 /** Names up to five items, then counts the rest. */
 const shortList = (names: string[]) =>
   names.slice(0, 5).join(', ') + (names.length > 5 ? ' +' + (names.length - 5) : '');
-function Skeleton() {
-  const path = adminRoute(location.pathname)?.base ?? location.pathname;
-  return (
-    <>
-      <span class="sr-only" role="progressbar" aria-label="Loading admin" />
-      <div class="admin-skeleton calendar-skeleton" aria-hidden="true">
-        <aside>
-          <For each={Object.keys(tabs)}>{() => <span />}</For>
-        </aside>
-        <main classList={{ 'admin-editor': isEditor(path) }}>
-          <div class="admin-row">
-            <span />
-            <span />
-          </div>
-          <Show when={path === paths.dashboard}>
-            <div class="admin-stats">
-              <span />
-              <span />
-              <span />
-              <span />
-            </div>
-          </Show>
-          <Show when={path === paths.dashboard} fallback={<For each={[1, 2, 3, 4]}>{() => <span />}</For>}>
-            <For each={[1, 2]}>{() => <div class="admin-columns"><span /><span /></div>}</For>
-          </Show>
-        </main>
-      </div>
-    </>
-  );
-}
-
 export default function Admin() {
   return isInvite() ? <InvitePage /> : <AdminPortal />;
 }
@@ -612,7 +584,7 @@ function AdminPortal() {
   }
   return (
     <div class="admin" on:click={{ handleEvent: focusClicked, capture: true }} onClick={follow}>
-      <Show when={!loading()} fallback={<Skeleton />}>
+      <Show when={!loading()} fallback={<PortalSkeleton />}>
         <Show
           when={workspace()}
           fallback={
@@ -651,13 +623,10 @@ function AdminPortal() {
               </button>
             </nav>
           </aside>
+          <Messages />
+          <Message tone="error" text={error()} close={() => setError('')} />
+          <Message tone="success" text={message()} close={() => setMessage('')} />
           <main inert={signingOut()}>
-            <Show when={error()}>
-              <p role="alert">{error()}</p>
-            </Show>
-            <Show when={message()}>
-              <p role="status">{message()}</p>
-            </Show>
             <Switch>
               <Match when={attendanceEvent()} keyed>
                 {event => <Attendance event={event} workspace={data()} ended={ended(event)}
@@ -726,6 +695,7 @@ function AdminPortal() {
                 <SocialPage session={data().session} preview={socialPreview()} closePreview={closeOverlay}
                   missing={text => missing(paths.social, text)} open={open}/>
               </Match>
+              <Match when={base() === settingsPath}><SettingsPage guard={check => { guard = check; }}/></Match>
               <Match when={tab() === 'access'}>
                 <AccessPage roles={base() === rolesPath} />
               </Match>

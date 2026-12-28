@@ -119,6 +119,10 @@ describe('analytics', () => {
     expect(found.previous).toEqual({ posts: 1, views: 100, engagement: 10, rate: .1 });
     expect(found.top.map(post => [post.id, post.networks, post.best.id])).toEqual([['sp_1', ['instagram', 'facebook'], 'a'], ['instagram c', ['instagram'], 'c']]);
     expect(found.networks.map(row => [row.network, row.totals.posts, row.totals.views])).toEqual([['instagram', 2, 100], ['facebook', 1, 50], ['linkedin', 0, undefined]]);
+    // Saturday’s post went to two networks but counts once, and Thursday’s has no views to average.
+    expect(found.weekdays.map(day => day.name)).toEqual(['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']);
+    expect(found.weekdays.filter(day => day.posts)).toEqual([{ name: 'Saturday', posts: 1, views: 150 }]);
+    expect(analyze(feed([...sample, item('f', 'instagram', '2026-12-19T12:00:00Z', { views: 51 })]), people, 30, undefined, now).weekdays[6]).toEqual({ name: 'Saturday', posts: 2, views: 101 });
     const facebook = analyze(feed(sample), people, 30, 'facebook', now);
     expect(facebook.totals).toMatchObject({ posts: 1, views: 50, engagement: 5 });
     expect(facebook.networks).toHaveLength(1);

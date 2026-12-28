@@ -75,8 +75,10 @@ it('checks the operation each request performs', async () => {
     ['events.create', 'POST', 'events', draft, true],
     ['events.update', 'POST', 'events', { ...draft, id: 'a', updated_at: '2030-01-01T00:00:00Z' }, true],
     ['templates.create', 'POST', 'templates', { id, name: 'A', event: draft }, false],
-    ['attendees.create', 'POST', 'events/a/attendance/attendee', { id, attended: true }, false],
-    ['attendees.update', 'POST', 'events/a/attendance/attendee', { id, attended: true }, true],
+    ['attendees.create', 'POST', 'events/a/attendance/attendee', { id, edits: {} }, false],
+    ['attendees.update', 'POST', 'events/a/attendance/attendee', { id, edits: {} }, true],
+    ['attendees.create', 'POST', 'events/a/attendance/check-in', { ids: [id], attended: true }, false],
+    ['attendees.update', 'POST', 'events/a/attendance/check-in', { ids: [id], attended: true }, true],
     ['attendees.update', 'POST', 'events/a/attendance/luma/sync', {}, false],
     ['attendees.delete', 'DELETE', 'events/a/attendance/attendee/' + id, undefined, true],
   ];

@@ -7,6 +7,7 @@ import { analyticsPath } from '../shared/adminRoutes';
 import type { AdminSession } from '../shared/permissions';
 import { nameList, networkNames, networks, type Network, type SocialAccount, type SocialFeed } from '../shared/social';
 import { api } from './editor';
+import { AnalyticsSkeleton, NumbersSkeleton } from './Skeleton';
 import { LoadError } from './LoadError';
 import { metricsText, nameOf, NetworkIcons, SocialHeading, socialTime, Thumbnail, type socialData } from './Social';
 
@@ -24,20 +25,18 @@ const measures: { key: keyof Totals; label: string; show: (value?: number) => st
 ];
 
 /** The headline numbers, each compared with the same number of days before. */
-function Numbers(props: { analysis?: Analysis; days: Period; posts?: boolean }) {
+function Numbers(props: { analysis: Analysis; days: Period; posts?: boolean }) {
   return (
-    <dl class="social-numbers" aria-busy={!props.analysis}>
+    <dl class="social-numbers">
       <For each={measures.filter(m => props.posts || m.key !== 'posts')}>{measure => {
-        const change = () => changeText(props.analysis?.totals[measure.key], props.analysis?.previous?.[measure.key], measure.key === 'rate');
+        const change = () => changeText(props.analysis.totals[measure.key], props.analysis.previous?.[measure.key], measure.key === 'rate');
         return (
           <div>
             <dt>{measure.label}</dt>
-            <dd>{measure.show(props.analysis?.totals[measure.key])}</dd>
+            <dd>{measure.show(props.analysis.totals[measure.key])}</dd>
             <dd class="social-change">
-              <Show when={props.analysis} fallback="Loading…">
-                <Show when={change()} fallback="No earlier number to compare">
-                  <strong data-change={change()[0]}>{change()}</strong> from the {props.days} days before
-                </Show>
+              <Show when={change()} fallback="No earlier number to compare">
+                <strong data-change={change()[0]}>{change()}</strong> from the {props.days} days before
               </Show>
             </dd>
           </div>
@@ -73,7 +72,7 @@ export function SocialNumbers(props: { data: ReturnType<typeof socialData> }) {
         <Show when={!props.data.feedError()} fallback={<LoadError message={props.data.feedError()} retry={() => void props.data.load()} />}>
           <p>Posts from the last 30 days, on every network</p>
           <Show when={analysis()}>{found => <Gaps analysis={found()} />}</Show>
-          <Numbers analysis={analysis()} days={30} />
+          <Show when={analysis()} fallback={<NumbersSkeleton count={3} />}>{found => <Numbers analysis={found()} days={30} />}</Show>
         </Show>
       </section>
     </Show>
@@ -142,6 +141,26 @@ const Table = (props: { head: string; rows: { name: string; icon?: Network; tota
   </table>
 );
 
+/** The weekday whose posts are seen the most, then every day to compare it with. */
+function BestDay(props: { analysis: Analysis }) {
+  const best = () => props.analysis.weekdays.reduce((a, b) => (b.views ?? 0) > (a.views ?? 0) ? b : a);
+  return (
+    <section class="social-panel social-best" aria-labelledby="best-heading">
+      <h2 id="best-heading">Best Day to Post</h2>
+      <Show when={best().views} fallback={<p class="social-none">{props.analysis.totals.posts ? 'No views reported yet.' : 'No posts in this period.'}</p>}>
+        <div>
+          <strong>{best().name}</strong>
+          <p>{full(best().views)} views per post, based on {plural(best().posts)}</p>
+        </div>
+        <ul>
+          <For each={props.analysis.weekdays}>{day =>
+            <li><span>{day.name}</span><i aria-hidden="true" style={{ '--size': (day.views ?? 0) / best().views! }} /><span>{full(day.views)}</span></li>}</For>
+        </ul>
+      </Show>
+    </section>
+  );
+}
+
 export function SocialAnalytics(props: { session: AdminSession }) {
   const query = new URLSearchParams(location.search);
   const [days, setDays] = createSignal<Period>(periods.find(n => String(n) === query.get('days')) ?? 30);
@@ -191,8 +210,7 @@ export function SocialAnalytics(props: { session: AdminSession }) {
       </div>
       <span class="sr-only" role="status">{busy() ? 'Loading analytics…' : ''}</span>
       <Show when={analysis()} fallback={<Show when={busy()}>
-        <Numbers days={days()} posts />
-        <div class="social-panel calendar-skeleton social-chart-skeleton" aria-hidden="true"><span /></div>
+        <AnalyticsSkeleton />
       </Show>}>{found => (
         <Show when={loaded()!.accounts.length} fallback={<p>No accounts are connected yet.</p>}>
           <div class="social-results" aria-busy={busy()}>
@@ -200,11 +218,14 @@ export function SocialAnalytics(props: { session: AdminSession }) {
             <Numbers analysis={found()} days={loaded()!.days} posts />
             <Chart buckets={found().buckets} />
             <div class="admin-columns">
-              <Panel id="networks-heading" heading="By Network">
-                <Show when={found().networks.length} fallback={<p class="social-none">{networkNames[network()!]} isn’t connected.</p>}>
-                  <Table head="Network" rows={found().networks.map(row => ({ name: networkNames[row.network], icon: row.network, totals: row.totals }))} />
-                </Show>
-              </Panel>
+              <div class="social-stack">
+                <Panel id="networks-heading" heading="By Network">
+                  <Show when={found().networks.length} fallback={<p class="social-none">{networkNames[network()!]} isn’t connected.</p>}>
+                    <Table head="Network" rows={found().networks.map(row => ({ name: networkNames[row.network], icon: row.network, totals: row.totals }))} />
+                  </Show>
+                </Panel>
+                <BestDay analysis={found()} />
+              </div>
               <Panel id="top-heading" heading="Top Posts">
                 <div class="social-top">
                   <For each={found().top} fallback={<p class="social-none">{found().totals.posts ? 'No totals reported yet.' : 'No posts in this period.'}</p>}>{post => (
@@ -221,7 +242,7 @@ export function SocialAnalytics(props: { session: AdminSession }) {
               </Panel>
             </div>
             <p>Each number is the current total for posts published in this period, so newer posts are still growing. Instagram can take two days to report.
-              Engagement is likes, comments, shares and saves, and its rate is for each view. A dash means the network doesn’t report it.</p>
+              Engagement is likes, comments, shares and saves, and its rate is for each view. A dash means the network doesn’t report it or, for a day of the week, that no posts have views to count.</p>
           </div>
         </Show>
       )}</Show>

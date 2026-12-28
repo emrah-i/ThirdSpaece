@@ -8,6 +8,7 @@ import { previewListing } from './EventPreview';
 import { AdminDialog } from './Dialog';
 import { SearchSelect } from './Fields';
 import { api, eventDate } from './editor';
+import { Message } from './Messages';
 
 export function QRCode(props: { event: AdminEvent; scheduled: boolean; close: () => void }) {
   const [image, setImage] = createSignal('');
@@ -115,9 +116,7 @@ export function Featured(props: {
           {message()}
         </span>
       </div>
-      <Show when={error()}>
-        <p role="alert">{error()}</p>
-      </Show>
+      <Message tone="error" text={error()} close={() => setError('')} />
       <div class="admin-list">
         <For each={positions}>
           {(position) => {

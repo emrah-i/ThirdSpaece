@@ -13,6 +13,9 @@ export type Totals = {
   rate?: number;
 };
 export type Bucket = { from: number; to: number; totals: Totals };
+/** One day of the week. `views` is the average for each post published on it, and missing when none reports views. */
+export type Weekday = { name: string; posts: number; views?: number };
+const weekdayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 export type TopPost = { id: string; items: FeedItem[]; best: FeedItem; at: string; networks: Network[] };
 
 /** Whole days since 1970, by the community's calendar. */
@@ -67,10 +70,21 @@ export function analyze(feed: SocialFeed, accounts: SocialAccount[], days: Perio
     .map(([id, list]): TopPost => ({ id, items: list, best: [...list].sort((a, b) => byScore([a], [b]))[0],
       at: list.map(item => item.at!).sort()[0], networks: networks.filter(name => list.some(item => item.network === name)) }));
 
+  // A post sent to several networks counts once, on the day it first went out. Posts without views would pull the average down.
+  const seen = [...groups.values()].flatMap(list => {
+    const views = add(list.map(item => item.metrics.views));
+    return views === undefined ? [] : [{ views, day: Math.min(...list.map(item => dayNumber(item.at!))) }];
+  });
+  const weekdays = weekdayNames.map((name, index): Weekday => {
+    // Day 0 was a Thursday.
+    const own = seen.filter(({ day }) => (day + 4) % 7 === index);
+    return { name, posts: own.length, ...(own.length && { views: Math.round(add(own.map(({ views }) => views))! / own.length) }) };
+  });
+
   return {
     totals: totalsOf(items),
     previous: cut.some(({ from }) => from > start - days) ? undefined : totalsOf(between(start - days, start - 1)),
-    buckets, top,
+    buckets, top, weekdays,
     networks: networks.filter(name => own.some(a => a.network === name))
       .map(name => ({ network: name, totals: totalsOf(items.filter(item => item.network === name)) })),
     /** Accounts that are left out entirely, and ones that only go back to a certain day. */

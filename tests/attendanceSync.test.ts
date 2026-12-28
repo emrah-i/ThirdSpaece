@@ -37,6 +37,8 @@ async function meetup() {
       if (attended) await save(id, false, {}, true);
       return id;
     },
+    mark: async (ids: string[], attended: boolean) =>
+      (await run('select public.mark_attendance($1,$2,$3) as id', [event, ids, attended])).map(row => row.id as string),
     edit: (id: string, edits: Partial<AttendeeProfile>) => save(id, false, edits),
     sync: (...guests: ReturnType<typeof guest>[]) => run('select public.sync_event_attendance($1,$2,$3,false,$4)',
       [event, 'evt-1', new Date(Date.UTC(2030, 0, 1, 0, ++minute)).toISOString(), JSON.stringify(guests)]),
@@ -128,4 +130,24 @@ it('keeps the sync function closed to visitors and bound by each person’s perm
     has_function_privilege('anon','admin_private.attendee_name(jsonb,jsonb)','execute') as helper,
     (select prosecdef from pg_proc where oid=$1::regprocedure) as definer`, [signature]);
   expect(access).toEqual({ anon: false, signed_in: true, helper: false, definer: false });
+});
+
+it('checks guests in and out together, and reports only the ones that changed', async () => {
+  const { add, mark, sync, rows } = await meetup();
+  const other = await (await meetup()).add({ firstName: 'Elsewhere' });
+  const [john, jane] = [await add({ firstName: 'John' }), await add({ firstName: 'Jane' }, true)];
+  await sync(guest('gst-1', { displayName: 'Andre Dupree' }, '2030-01-01T00:00:00Z'));
+  const andre = (await rows()).find(row => row.luma_guest_id)!.id;
+  const here = async () => (await rows()).filter(row => row.manual_checked_in_at || row.luma_checked_in_at).map(row => row.id).sort();
+  // Only John is new, so undoing this check-in leaves everyone else as they were.
+  const changed = await mark([john, jane, andre, other], true);
+  expect(changed).toEqual([john]);
+  expect(await here()).toEqual([john, jane, andre].sort());
+  expect(await mark(changed, false)).toEqual([john]);
+  expect(await here()).toEqual([jane, andre].sort());
+  // A Luma check-in can be cleared, and Luma restores it.
+  expect(await mark([andre, john], false)).toEqual([andre]);
+  expect(await here()).toEqual([jane]);
+  await sync(guest('gst-1', { displayName: 'Andre Dupree' }, '2030-01-01T00:00:00Z'));
+  expect(await here()).toEqual([jane, andre].sort());
 });

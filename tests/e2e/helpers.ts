@@ -109,7 +109,7 @@ export async function portal(page: Page) {
     hosts: '/admin/hosts', vendors: '/admin/vendors', collaborators: '/admin/collaborators', venues: '/admin/venues', speakers: '/admin/speakers',
     subscribers: '/admin/subscribers', subscriber: '/admin/subscribers/' + contact,
     social: '/admin/social', 'new-post': '/admin/social/new', 'edit-post': '/admin/social/sp_draft/edit', analytics: '/admin/social/analytics',
-    people: '/admin/access', roles: '/admin/access/roles',
+    people: '/admin/access', roles: '/admin/access/roles', settings: '/admin/access/settings',
   };
   /** Pages that open over another one. */
   const overlays: Record<string, string> = {

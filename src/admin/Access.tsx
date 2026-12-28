@@ -1,12 +1,14 @@
 import { createEffect, createSignal, For, on, onMount, Show } from 'solid-js';
 import { Icon } from '../components/Icon';
-import { paths, rolesPath } from '../shared/adminRoutes';
+import { paths, rolesPath, settingsPath } from '../shared/adminRoutes';
 import {
   actions, areas, publishing, expandPermissions, implied, type Access, type Permission, type StaffMember, type StaffRole,
 } from '../shared/permissions';
 import { AdminDialog, confirmAction } from './Dialog';
 import { api } from './editor';
 import { LoadError } from './LoadError';
+import { Message } from './Messages';
+import { PeopleSkeleton, RolesSkeleton } from './Skeleton';
 import { StatusTile, StatusWord } from './Status';
 
 const heading = (text: string) => text[0].toUpperCase() + text.slice(1);
@@ -184,6 +186,12 @@ function summary(role: StaffRole) {
 const Described = (props: { text: string }) =>
   <For each={props.text.split(/(full access)/i)}>{(part, i) => (i() % 2 ? <strong>{part}</strong> : part)}</For>;
 
+export const AdminSections = (props: { current: 'people' | 'roles' | 'settings' }) =>
+  <div class="admin-tools admin-views" role="navigation" aria-label="Admin sections">
+    <For each={[['people', 'People', paths.access], ['roles', 'Roles', rolesPath], ['settings', 'Settings', settingsPath]] as const}>{([key, text, href]) =>
+      <a href={href} aria-current={props.current === key ? 'page' : undefined}>{text}</a>}</For>
+  </div>;
+
 /** Visible to the Owner only. The API and database refuse everyone else. */
 export function AccessPage(props: { roles: boolean }) {
   const [data, setData] = createSignal<Access>();
@@ -227,8 +235,9 @@ export function AccessPage(props: { roles: boolean }) {
       message: 'Reset access for ' + p.name + '? They’ll be signed out, and their password and authenticator will stop working until they use the new link.' })) return;
     void run(async () => {
       const created = await api<{ url: string; emailed: boolean }>('staff/' + p.id + '/link', { name: p.name });
-      setLink({ ...created, name: p.name, email: p.email });
-      await load();
+      // The list loads first, so the button is there to take focus back once the dialog closes.
+      try { await load(); }
+      finally { setLink({ ...created, name: p.name, email: p.email }); }
     });
   }
   async function toggle(p: StaffMember) {
@@ -268,16 +277,13 @@ export function AccessPage(props: { roles: boolean }) {
           {props.roles ? 'New Role' : 'Invite Person'}
         </button>
       </div>
-      <div class="admin-tools admin-views" role="navigation" aria-label="Admin sections">
-        <a href={paths.access} aria-current={props.roles ? undefined : 'page'}>People</a>
-        <a href={rolesPath} aria-current={props.roles ? 'page' : undefined}>Roles</a>
-      </div>
-      <Show when={message()}><p role="status">{message()}</p></Show>
-      <Show when={data() && error()}><p role="alert">{error()}</p></Show>
+      <AdminSections current={props.roles ? 'roles' : 'people'} />
+      <Message tone="success" text={message()} close={() => setMessage('')} />
+      <Message tone="error" text={data() ? error() : ''} close={() => setError('')} />
       <Show when={data()} fallback={
         <Show when={busy()} fallback={<LoadError message={error()} retry={() => void run(load)} />}>
           <span class="sr-only" role="status">Loading accounts…</span>
-          <div class="admin-list admin-list-skeleton calendar-skeleton" aria-hidden="true"><For each={[1, 2, 3, 4]}>{() => <span />}</For></div>
+          {props.roles ? <RolesSkeleton /> : <PeopleSkeleton />}
         </Show>
       }>
         <div class="admin-list" ref={list}>

@@ -8,8 +8,10 @@ import {
 } from '../shared/subscribers';
 import { ActionMenu } from './ActionMenu';
 import { AdminDialog, confirmAction } from './Dialog';
-import { api, eventDate, reveal } from './editor';
+import { api, eventDate } from './editor';
+import { SubscriberSkeleton, SubscribersSkeleton } from './Skeleton';
 import { LoadError } from './LoadError';
+import { Message } from './Messages';
 import { StatusPill, StatusTile, StatusWord } from './Status';
 
 const isFilter = (value: string | null): value is Filter => (filters as readonly string[]).includes(value ?? '');
@@ -153,10 +155,9 @@ export function SubscribersPage(props: {
 
   return (
     <>
-      <Show when={error()}>
-        <Show when={page()} fallback={<LoadError message={error()} retry={() => void load()} />}><p role="alert" ref={reveal}>{error()}</p></Show>
-      </Show>
-      <Show when={message()}><p role="status" ref={reveal}>{message()}</p></Show>
+      <Show when={error() && !page()}><LoadError message={error()} retry={() => void load()} /></Show>
+      <Message tone="error" text={page() ? error() : ''} close={() => setError('')} />
+      <Message tone="success" text={message()} close={() => setMessage('')} />
       <div class="admin-row">
         <h1>Subscribers</h1>
         <Show when={may('create')}>
@@ -174,7 +175,7 @@ export function SubscribersPage(props: {
       <Show when={page()} fallback={
         <Show when={busy()}>
           <span class="sr-only" role="status">Loading subscribers…</span>
-          <div class="admin-list admin-list-skeleton calendar-skeleton" aria-hidden="true"><For each={[1, 2, 3, 4]}>{() => <span />}</For></div>
+          <SubscribersSkeleton />
         </Show>
       }>
         {(result) => <>
@@ -539,7 +540,7 @@ export function SubscriberPage(props: { id: string; session: AdminSession; close
       <Show when={details()} fallback={
         <Show when={busy()} fallback={<LoadError message={error()} retry={() => void run(load)} />}>
           <span class="sr-only" role="status">Loading subscriber…</span>
-          <div class="admin-list admin-list-skeleton calendar-skeleton" aria-hidden="true"><For each={[1, 2, 3, 4, 5]}>{() => <span />}</For></div>
+          <SubscriberSkeleton />
         </Show>
       }>
         <Show when={member().status === 'pending'}>
@@ -583,11 +584,11 @@ export function SubscriberPage(props: { id: string; session: AdminSession; close
           ['Allows One-to-One Messages', display(member().consents_to_one_to_one_messaging)],
         ]} /></Section>
         <Section title="Technical Details"><Facts rows={technical()} /></Section>
+        <Message tone="error" text={error()} close={() => setError('')} />
+        <Message tone="success" text={message()} close={() => setMessage('')} />
         <div class="admin-save">
-          <Show when={error()}><p role="alert">{error()}</p></Show>
           <Show when={refused() && details()!.signupUrl}>{(url) =>
             <p><a class="admin-link" href={url()} target="_blank" rel="noreferrer">Open the Audience’s Sign-Up Form</a></p>}</Show>
-          <Show when={message()}><p role="status">{message()}</p></Show>
           <div class="admin-group" role="group" aria-label="Subscriber actions">
             <Show when={may('subscribers.update')}>
               <Show when={canInvite(member().status)}><button class="admin-secondary" disabled={busy()} onClick={() => void change('invite')}><Icon name="mail" /> Invite Again</button></Show>

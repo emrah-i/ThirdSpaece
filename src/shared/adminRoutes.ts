@@ -15,6 +15,7 @@ export const paths = {
   access: '/admin/access',
 };
 export const rolesPath = '/admin/access/roles';
+export const settingsPath = '/admin/access/settings';
 export const analyticsPath = '/admin/social/analytics';
 export const invitePath = '/admin/invite';
 export const login = '/admin/login';
@@ -34,7 +35,7 @@ export const isEditor = (path: string) =>
 export function adminRoute(path: string): {
   base: string; preview?: string; kind?: Directory; item?: string;
 } | undefined {
-  if (Object.values(paths).includes(path) || path === rolesPath || path === analyticsPath || isEditor(path) || attendancePath.test(path) || subscriberPath.test(path)) return {base:path};
+  if (Object.values(paths).includes(path) || path === rolesPath || path === settingsPath || path === analyticsPath || isEditor(path) || attendancePath.test(path) || subscriberPath.test(path)) return {base:path};
   const child = /^(.*)\/(preview|(hosts|vendors|collaborators|venues|speakers)\/new)$/.exec(path);
   if (child && isEditor(child[1]) && !(child[3] && socialEditorPath.test(child[1])))
     return child[3] ? {base:child[1], kind:child[3] as Directory} : {base:child[1], preview:'editor'};
@@ -51,7 +52,7 @@ export function tabFor(path: string) {
   if (!base) return;
   if (attendancePath.test(base)) return 'events';
   if (subscriberPath.test(base)) return 'subscribers';
-  if (base === rolesPath) return 'access';
+  if (base === rolesPath || base === settingsPath) return 'access';
   if (base === analyticsPath || socialEditorPath.test(base)) return 'social';
   if (isEditor(base)) return base.startsWith(paths.templates + '/') ? 'templates' : 'events';
   return (Object.keys(paths) as (keyof typeof paths)[]).find(key => paths[key] === base);

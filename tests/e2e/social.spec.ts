@@ -80,6 +80,10 @@ const addPhotos = (page: Page, count = 1) => page.locator('.upload input').setIn
 test('lists every post in order with its results, totals and filters', async ({ page }) => {
   const { errors } = await open(page);
   await expect(line(page, 'Made in the app')).toContainText('(outside the portal)');
+  // The portal can’t edit or preview these, so their one button opens the original.
+  const original = line(page, 'Made in the app').getByRole('link', { name: /^View Post Made in the app.* on / });
+  await expect(original).toHaveAttribute('target', '_blank');
+  expect(await original.getAttribute('href')).toBe(await line(page, 'Made in the app').locator('.social-name').getAttribute('href'));
   await expect(page.locator('.social-name')).toHaveText(['Book club', 'Game night', 'Open mic night', 'Sunset social', 'Made in the app']);
   await expect(line(page, 'Book club')).toContainText('Scheduled for Feb 1, 2099 @ 12:00 PM');
   await expect(line(page, 'Sunset social')).toContainText('Likes: 1,200, Comments: 4');
@@ -292,6 +296,13 @@ test('analytics compares periods, filters by network and shows the best posts', 
   await expect(page.locator('.social-top .social-name').first()).toHaveAttribute('href', 'https://example.test/three');
   const table = page.getByRole('region', { name: 'By Network' }).getByRole('table');
   await expect(table.getByRole('row')).toHaveText([/^NetworkPosts/, /Instagram11,00010010%/, /Facebook11,000505%/, /LinkedIn1–0–/, /TikTok112,0003002\.5%/]);
+  const best = page.getByRole('region', { name: 'Best Day to Post' });
+  await expect(best).toContainText('12,000 views per post, based on 1 post');
+  await expect(best.getByRole('listitem')).toHaveCount(7);
+  if (await page.evaluate(() => innerWidth >= 1200)) {
+    const [left, right] = await Promise.all(['Best Day to Post', 'Top Posts'].map(name => page.getByRole('region', { name }).boundingBox()));
+    expect(left!.y + left!.height).toBeCloseTo(right!.y + right!.height, 0);
+  }
   expect(await fits(page)).toBe(true);
 
   const chart = page.getByRole('region', { name: 'Views by Publishing Date' });

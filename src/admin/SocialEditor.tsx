@@ -14,7 +14,9 @@ import {
 import { AdminDialog, confirmAction } from './Dialog';
 import { api, eventDates, instant, localTime, publicationTime } from './editor';
 import { PreviewLink, previewListing } from './EventPreview';
+import { PostEditorSkeleton } from './Skeleton';
 import { LoadError } from './LoadError';
+import { Message } from './Messages';
 import { move, Order } from './Order';
 import { postQuestion } from './Social';
 import { SocialPreview } from './SocialPreview';
@@ -332,7 +334,7 @@ export function SocialEditor(props: {
   return (
     <>
       <Show when={ready()} fallback={<><span class="sr-only" role="status">Loading post…</span>
-        <div class="admin-list admin-list-skeleton calendar-skeleton" aria-hidden="true"><For each={[1, 2, 3, 4]}>{() => <span />}</For></div></>}>
+        <PostEditorSkeleton /></>}>
         <form class="admin-editor" ref={form} inert={busy()} onSubmit={e => e.preventDefault()}>
           <div class="admin-topbar">
             <h1>{post() ? 'Edit Post' : 'New Post'}</h1>
@@ -401,9 +403,9 @@ export function SocialEditor(props: {
             <small class="social-hint">Every network uses this unless you customize it below. Links can’t be tapped in Instagram or TikTok descriptions.</small>
           </section>
           <For each={chosen()}>{network => <Options network={network} />}</For>
+          <Message tone="success" text={notice()} close={() => setNotice('')} />
+          <Message tone="error" text={scheduling() ? '' : error()} close={() => setError('')} />
           <div class="admin-save">
-            <Show when={notice()}><p role="status">{notice()}</p></Show>
-            <Show when={error() && !scheduling()}><p role="alert">{error()}</p></Show>
             <div class="admin-group" role="group" aria-label="Post actions">
               <PreviewLink href={props.path + '/preview'} />
               <Show when={may('publish')}>

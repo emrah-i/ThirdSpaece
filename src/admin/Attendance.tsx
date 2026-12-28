@@ -1,21 +1,25 @@
-import { createMemo, createSignal, For, onMount, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, onMount, Show } from 'solid-js';
 import type { AdminEvent, Workspace } from '../shared/admin';
 import {
-  affiliationKinds, affiliationRoles, attended, countGuests, emptyProfile, expected, fullName, guestStatus, profileOf,
+  affiliationKinds, affiliationRoles, attended, countGuests, emptyProfile, expected, fullName, profileOf, registrationNote,
   type Attendee, type AttendeeProfile, type AttendanceRoster, type GuestCounts,
 } from '../shared/attendance';
 import { isLumaUrl } from '../shared/events';
+import { nameTagDefaults, type NameTagSettings } from '../shared/nameTag';
 import { can, type Permission } from '../shared/permissions';
 import { Icon } from '../components/Icon';
+import { ActionMenu } from './ActionMenu';
 import { AdminDialog, confirmAction } from './Dialog';
 import { api, eventDates } from './editor';
+import { AttendanceSkeleton } from './Skeleton';
 import { LoadError } from './LoadError';
+import { Message } from './Messages';
+import { StatusWord } from './Status';
 import { AttendanceBadge } from './AttendanceBadge';
 import { exportAttendance } from './attendanceExport';
-import { StatusTile, StatusWord } from './Status';
 import './attendance.css';
 
-type Organization = { kind: typeof affiliationKinds[number]; id: string; name: string; logo?: string; role: string };
+type Organization = { kind: typeof affiliationKinds[number]; id: string; name: string; role: string };
 const organizationKey = (org: { kind: string; id: string }) => org.kind + ':' + org.id;
 const editable = [
   ['firstName', 'First Name', 180, 'Alex'], ['lastName', 'Last Name', 180, 'Rivera'],
@@ -96,6 +100,8 @@ function AttendeeForm(props: {
   </AdminDialog>;
 }
 
+/** How to take back a change to who is checked in, and what to say afterwards. */
+type Undo = { ids: string[]; attended: boolean; done: string };
 export function Attendance(props: { event: AdminEvent; workspace: Workspace; ended: boolean;
   /** Keeps the totals on the Events page in step with this roster. */
   counted: (counts: GuestCounts) => void;
@@ -105,13 +111,23 @@ export function Attendance(props: { event: AdminEvent; workspace: Workspace; end
   const syncing = () => may('attendees.create') && may('attendees.update');
   const [roster, setRoster] = createSignal<AttendanceRoster>();
   const [error, setError] = createSignal('');
+  const [tagError, setTagError] = createSignal('');
   const [message, setMessage] = createSignal('');
   const [busy, setBusy] = createSignal(false);
   const [editing, setEditing] = createSignal<Attendee | 'new'>();
-  const [badge, setBadge] = createSignal<Attendee>();
+  /** The guests whose name tags are being printed. */
+  const [badge, setBadge] = createSignal<Attendee[]>();
+  /** Guests whose name tags were sent to print and who may be checked in next. */
+  const [printed, setPrinted] = createSignal<Attendee[]>();
+  const [selected, setSelected] = createSignal<ReadonlySet<string>>(new Set());
+  /** Guests the last print checked in, for Undo. */
+  const [undo, setUndo] = createSignal<Undo>();
+  /** Guests whose tags printed but who could not be checked in. */
+  const [missed, setMissed] = createSignal<string[]>([]);
+  const [tag, setTag] = createSignal<NameTagSettings>();
   const [query, setQuery] = createSignal('');
-  const [filter, setFilter] = createSignal<'all' | 'attended' | 'expected'>();
-  const activeFilter = () => filter() ?? (props.ended ? 'attended' : 'expected');
+  const [filter, setFilter] = createSignal<'all' | 'attended' | 'waiting'>();
+  const activeFilter = () => filter() ?? (props.ended ? 'attended' : 'waiting');
   const lumaUrl = () => isLumaUrl(props.event.url) ? props.event.url : '';
   const lastSynced = () => {
     const synced = roster()?.settings?.guests_synced_at;
@@ -120,7 +136,7 @@ export function Attendance(props: { event: AdminEvent; workspace: Workspace; end
   const organizations = createMemo(() => affiliationKinds.flatMap(kind =>
     (props.event[kind] ?? []).flatMap(id => {
       const record = props.workspace[kind]?.find(item => item.id === id);
-      return record ? [{ kind, id, name: record.data.name, logo: record.data.logo, role: affiliationRoles[kind] }] : [];
+      return record ? [{ kind, id, name: record.data.name, role: affiliationRoles[kind] }] : [];
     })
   ));
 
@@ -132,19 +148,29 @@ export function Attendance(props: { event: AdminEvent; workspace: Workspace; end
   function details(row: Attendee) {
     const { jobTitle, company } = profileOf(row);
     const org = organization(row);
-    return [jobTitle, company !== org?.name && company, org && org.name + ' (' + org.role + ')'].filter(Boolean).join(', ');
+    return [registrationNote(row), jobTitle, company !== org?.name && company, org && org.name + ' (' + org.role + ')'].filter(Boolean).join(', ');
   }
 
+  const sorted = createMemo(() => [...roster()?.attendees ?? []].sort((a, b) =>
+    fullName(profileOf(a)).localeCompare(fullName(profileOf(b))) || a.id.localeCompare(b.id)));
   const visible = createMemo(() => {
     const find = query().trim().toLowerCase();
     const mode = activeFilter();
-    return (roster()?.attendees ?? []).filter(row => {
-      if (mode === 'attended' && !attended(row) || mode === 'expected' && !expected(row)) return false;
+    return sorted().filter(row => {
+      if (mode === 'attended' && !attended(row) || mode === 'waiting' && (attended(row) || !expected(row))) return false;
       const person = profileOf(row);
       return !find || [fullName(person), person.email, person.company, person.jobTitle, person.socials, organization(row)?.name]
         .some(value => value?.toLowerCase().includes(find));
-    }).sort((a, b) => fullName(profileOf(a)).localeCompare(fullName(profileOf(b))) || a.id.localeCompare(b.id));
+    });
   });
+  // Someone found by searching stays selected through the next search, so the count covers everyone chosen.
+  const chosen = createMemo(() => sorted().filter(row => selected().has(row.id)));
+  const allSelected = () => visible().length > 0 && visible().every(row => selected().has(row.id));
+  function select(rows: Attendee[], on: boolean) {
+    const next = new Set(selected());
+    for (const { id } of rows) if (on) next.add(id); else next.delete(id);
+    setSelected(next);
+  }
 
   async function load() {
     const next = await api<AttendanceRoster>(path);
@@ -155,13 +181,22 @@ export function Attendance(props: { event: AdminEvent; workspace: Workspace; end
   async function run(action: () => Promise<void>) {
     setError('');
     setMessage('');
+    setUndo(undefined);
+    setMissed([]);
     setBusy(true);
     try { await action(); }
     catch (err) { setError((err as Error).message); }
     finally { setBusy(false); }
   }
 
-  onMount(() => void run(load));
+  onMount(() => {
+    void run(load);
+    // Name tags still print without the saved defaults, so the roster doesn't wait for them.
+    void api<NameTagSettings>('settings/name-tag').then(setTag, () => {
+      setTag(nameTagDefaults);
+      setTagError('Your name tag defaults could not load. Name tags use the standard sizes until you reload the page.');
+    });
+  });
 
   async function save(id: string, create: boolean, edits: Partial<AttendeeProfile>) {
     await api(path + '/attendee', { id, create, edits });
@@ -179,6 +214,56 @@ export function Attendance(props: { event: AdminEvent; workspace: Workspace; end
       await api(path + '/attendee/' + row.id, undefined, 'DELETE');
       await load();
       setMessage('Deleted ' + name + '.');
+    });
+  }
+
+  /** Marks guests as attended or not, and returns the ones that changed. */
+  async function mark(ids: string[], attended: boolean) {
+    const changed: string[] = [];
+    for (let i = 0; i < ids.length; i += 500)
+      changed.push(...await api<string[]>(path + '/check-in', { ids: ids.slice(i, i + 500), attended }));
+    return changed;
+  }
+  /** One guest by name, several by number. */
+  function people(ids: string[]) {
+    if (ids.length !== 1) return ids.length + ' people';
+    const row = roster()?.attendees.find(row => row.id === ids[0]);
+    return row && fullName(profileOf(row)) || '1 person';
+  }
+  /** Browsers don't say whether anything printed, so a person decides who is checked in. */
+  function checkIn(ids: string[]) {
+    return run(async () => {
+      let changed: string[];
+      try { changed = await mark(ids, true); }
+      catch (err) { setMissed(ids); throw err; }
+      setSelected(new Set<string>());
+      await load();
+      // One message each. The newest goes on top, so the last guest comes first.
+      for (const id of changed.reverse()) {
+        setUndo({ ids: [id], attended: false, done: people([id]) + '’s check-in undone.' });
+        setMessage(people([id]) + ' checked in.');
+      }
+    });
+  }
+  /** Keeps its own change, so each message in a stack undoes the right one. */
+  const undoAction = (change: Undo) => ({ label: 'Undo', icon: 'restore' as const, run: () => undoChange(change) });
+  const undoChange = (change: Undo) => void run(async () => {
+    await mark(change.ids, change.attended);
+    await load();
+    setMessage(change.done);
+  });
+  async function toggleAttended(row: Attendee) {
+    const name = fullName(profileOf(row)) || 'this guest';
+    const here = attended(row);
+    if (here && !await confirmAction({ title: 'Mark Unattended', action: 'Mark Unattended', destructive: true,
+      message: 'Mark ' + name + ' as not attended?' +
+        (row.luma_checked_in_at ? ' They were checked in on Luma, so the next sync will mark them as attended again.' : '') })) return;
+    void run(async () => {
+      const changed = await mark([row.id], !here);
+      await load();
+      const marked = (here: boolean) => 'Marked ' + name + (here ? ' as attended.' : ' as not attended.');
+      if (changed.length) setUndo({ ids: changed, attended: here, done: marked(here) });
+      setMessage(marked(!here));
     });
   }
 
@@ -211,12 +296,15 @@ export function Attendance(props: { event: AdminEvent; workspace: Workspace; end
         </button>
       </Show>
     </div>
-    <Show when={message()}><p role="status">{message()}</p></Show>
-    <Show when={roster() && error()}><p role="alert">{error()}</p></Show>
+    <Message tone="success" text={message()} close={() => setMessage('')}
+      action={undo() && undoAction(undo()!)} />
+    <Message tone="error" text={roster() && error() ? (missed().length ? people(missed()) + (missed().length === 1 ? ' isn’t' : ' aren’t') + ' checked in yet. ' : '') + error() : ''} close={() => setError('')}
+      action={missed().length ? { label: 'Retry', icon: 'retry', run: () => void checkIn(missed()) } : undefined} />
+    <Message tone="warning" text={roster() ? tagError() : ''} close={() => setTagError('')} />
     <Show when={roster()} fallback={
       <Show when={busy()} fallback={<LoadError message={error()} retry={() => void run(load)} />}>
         <span class="sr-only" role="status">Loading attendance…</span>
-        <div class="admin-list admin-list-skeleton calendar-skeleton" aria-hidden="true"><For each={[1, 2, 3, 4]}>{() => <span />}</For></div>
+        <AttendanceSkeleton sync={syncing() && !!lumaUrl()} edit={may('attendees.update')} menu={may('attendees.update') || may('attendees.delete')} />
       </Show>
     }>
       <section class="admin-panel attendance-form" aria-label="Guest Roster">
@@ -238,38 +326,63 @@ export function Attendance(props: { event: AdminEvent; workspace: Workspace; end
         </div>
         <div class="admin-tools attendance-filters">
           <label>Search Guests <input type="search" placeholder="Name, email or company" value={query()} onInput={event => setQuery(event.currentTarget.value)}/></label>
-          <label>Show <select value={activeFilter()} onChange={event => setFilter(event.currentTarget.value as ReturnType<typeof filter>)}>
-            <option value="expected">Expected Guests</option>
-            <option value="attended">Confirmed Attendees</option>
+          <label>Show <select value={activeFilter()} onChange={event => {
+            setFilter(event.currentTarget.value as ReturnType<typeof filter>);
+            setSelected(new Set<string>());
+          }}>
+            <option value="waiting">Not Checked In</option>
+            <option value="attended">Checked In</option>
             <option value="all">All Guests</option>
           </select></label>
         </div>
-        <p>{visible().length} shown, {roster()!.attendees.filter(attended).length} attended</p>
+        <p>{visible().length} shown, {roster()!.attendees.filter(attended).length} checked in</p>
         <Show when={lastSynced()}>{text => <p>{text()}</p>}</Show>
-        <div class="admin-list">
+        <div class="attendance-selection" role="group" aria-label="Selected Guests">
+          <label class="admin-check"><input type="checkbox" checked={allSelected()} disabled={!visible().length}
+            ref={box => createEffect(() => { box.indeterminate = !allSelected() && visible().some(row => selected().has(row.id)); })}
+            onChange={event => select(visible(), event.currentTarget.checked)}/>Select All</label>
+          <span aria-live="polite">{chosen().length} selected</span>
+          <Show when={chosen().length}>
+            <button class="admin-link" onClick={() => setSelected(new Set<string>())}>Clear</button>
+          </Show>
+          <button class="button" disabled={busy() || !tag() || !chosen().length} onClick={() => setBadge(chosen())}>
+            <Icon name="print" />Print Name Tags
+          </button>
+        </div>
+        <div class="admin-list attendance-roster">
           <For each={visible()} fallback={<p>No guests in this view.</p>}>
             {row => {
               const guest = () => fullName(profileOf(row)) || 'Unnamed Guest';
+              const checkbox = 'guest-' + row.id;
               return <div class="admin-line">
-                <StatusTile status={guestStatus(row)} />
-                <div class="admin-main">
-                  <StatusWord status={guestStatus(row)} />
-                  <h3>{guest()}</h3>
+                <input type="checkbox" id={checkbox} checked={selected().has(row.id)}
+                  onChange={event => select([row], event.currentTarget.checked)}/>
+                {/* The label covers everything to the left of the buttons. */}
+                <div class="admin-main admin-row-target">
+                  <StatusWord status={attended(row) ? 'Checked In' : 'Not Checked In'} />
+                  <h3><label class="admin-name" for={checkbox}>{guest()}</label></h3>
                   <Show when={details(row)}>{text => <p>{text()}</p>}</Show>
                 </div>
                 <div class="admin-tools">
-                  <Show when={may('attendees.update') && !attended(row)}>
-                    <button class="admin-secondary" disabled={busy()} onClick={() => void run(async () => {
-                      await api(path + '/attendee', { id: row.id, attended: true });
-                      await load();
-                    })}><Icon name="check" />Mark Attended</button>
-                  </Show>
                   <Show when={may('attendees.update')}>
                     <button class="admin-secondary" aria-label={'Edit ' + guest()} disabled={busy()} onClick={() => setEditing(row)}><Icon name="edit" />Edit</button>
                   </Show>
-                  <button class="admin-secondary" aria-label={'Name Tag for ' + guest()} onClick={() => setBadge(row)}><Icon name="badge" />Name Tag</button>
-                  <Show when={may('attendees.delete')}>
-                    <button class="admin-secondary admin-remove" disabled={busy()} onClick={() => remove(row)}><Icon name="delete" />Delete</button>
+                  <button class="admin-secondary" aria-label={'Name Tag for ' + guest()} disabled={busy() || !tag()} onClick={() => setBadge([row])}><Icon name="badge" />Name Tag</button>
+                  <Show when={may('attendees.update') || may('attendees.delete')}>
+                    <ActionMenu name={guest()}>
+                      <div>
+                        <Show when={may('attendees.update')}>
+                          <button class={attended(row) ? 'admin-takedown' : 'admin-publish'} disabled={busy()} onClick={() => void toggleAttended(row)}>
+                            <Icon name={attended(row) ? 'close' : 'check'} />{attended(row) ? 'Mark Unattended' : 'Mark Attended'}
+                          </button>
+                        </Show>
+                      </div>
+                      <div>
+                        <Show when={may('attendees.delete')}>
+                          <button class="admin-danger" disabled={busy()} onClick={() => void remove(row)}><Icon name="delete" />Delete</button>
+                        </Show>
+                      </div>
+                    </ActionMenu>
                   </Show>
                 </div>
               </div>;
@@ -283,7 +396,26 @@ export function Attendance(props: { event: AdminEvent; workspace: Workspace; end
         close={() => setEditing(undefined)} save={save}/>}
     </Show>
     <Show when={badge()} keyed>
-      {row => <AttendanceBadge profile={profileOf(row)} organization={organization(row)} close={() => setBadge(undefined)}/>}
+      {rows => <AttendanceBadge people={rows.map(row => ({ profile: profileOf(row), organization: organization(row) }))} defaults={tag()!}
+        close={() => setBadge(undefined)}
+        printed={() => {
+          const waiting = rows.filter(row => !attended(row));
+          if (waiting.length && may('attendees.update')) setPrinted(waiting);
+        }}/>}
+    </Show>
+    <Show when={printed()} keyed>
+      {rows => <AdminDialog title={rows.length === 1 ? 'Check In Guest' : 'Check In Guests'} class="admin-confirm" describedby="check-in-question">
+        <p id="check-in-question">
+          {'Mark ' + (rows.length === 1 ? fullName(profileOf(rows[0])) || 'this guest' : 'these ' + rows.length + ' guests') + ' as checked in?'}
+        </p>
+        <div class="admin-dialog-actions attendance-question">
+          <button type="button" class="admin-secondary" onClick={() => setPrinted(undefined)}><Icon name="close" />Not Checked In</button>
+          <button type="button" class="button" onClick={() => {
+            setPrinted(undefined);
+            void checkIn(rows.map(row => row.id));
+          }}><Icon name="check" />Mark Checked In</button>
+        </div>
+      </AdminDialog>}
     </Show>
   </div>;
 }

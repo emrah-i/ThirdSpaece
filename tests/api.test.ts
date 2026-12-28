@@ -7,6 +7,7 @@ import { createApi } from '../src/server/api';
 import { issueToken } from '../src/server/confirm';
 import type { Env } from '../src/server/env';
 import { signedMedia } from '../src/server/postforme';
+import { nameTagDefaults } from '../src/shared/nameTag';
 import { newContent } from '../src/shared/social';
 import { membership } from './session';
 
@@ -112,12 +113,20 @@ const cases: Record<string, Case> = {
     returns: { attendees: [{ id }] }, refuses: [[{ url: '/api/admin/events/a%20b/attendance' }, 400]] },
   'POST /api/admin/events/:eventId/attendance/attendee': { url: '/api/admin/events/a/attendance/attendee', body: { id, create: true, edits: { firstName: 'Jane' } },
     asks: 'POST /rest/v1/rpc/save_event_attendee', returns: { ok: true }, refuses: [[{ body: { id, create: true } }, 400]] },
+  'POST /api/admin/events/:eventId/attendance/check-in': { url: '/api/admin/events/a/attendance/check-in', body: { ids: [id], attended: true },
+    asks: 'POST /rest/v1/rpc/mark_attendance', answers: { mark_attendance: [id] }, returns: [id],
+    refuses: [[{ body: { ids: [], attended: true } }, 400], [{ body: { ids: [id] } }, 400], [{ body: { ids: ['1'], attended: true } }, 400]] },
   'DELETE /api/admin/events/:eventId/attendance/attendee/:id': { url: '/api/admin/events/a/attendance/attendee/' + id,
     asks: 'DELETE /rest/v1/event_attendees', returns: { ok: true }, refuses: [[{ url: '/api/admin/events/a/attendance/attendee/1' }, 400]] },
   'POST /api/admin/events/:eventId/attendance/luma/sync': { url: '/api/admin/events/a/attendance/luma/sync', body: {}, asks: 'POST /rest/v1/rpc/sync_event_attendance',
     answers: { admin_events: [{ url: 'https://luma.com/meetup' }], 'entities/lookup': { entity: { type: 'event', event: { id: 'evt-1', name: 'Meetup', start_at: '2099-01-01T15:00:00Z' } } },
       'guests/list': { entries: [guest], has_more: false } },
     returns: { ok: true }, refuses: [[{ url: '/api/admin/events/a%20b/attendance/luma/sync' }, 400]] },
+
+  'GET /api/admin/settings/name-tag': { asks: 'GET /rest/v1/admin_settings', answers: { admin_settings: [{ name_tag: { ...nameTagDefaults, nameSize: 30 } }] },
+    returns: { short: 60, long: 86, nameSize: 30 } },
+  'POST /api/admin/settings/name-tag': { body: nameTagDefaults, asks: 'PATCH /rest/v1/admin_settings?id=eq.true', returns: { ok: true },
+    refuses: [[{ body: { ...nameTagDefaults, nameSize: 0 } }, 400], [{ body: { ...nameTagDefaults, short: 90 } }, 400], [{ body: {} }, 400]] },
 
   'GET /api/admin/staff': { asks: 'GET /rest/v1/rpc/staff_list', returns: { people: [{ id }], roles: [{ id }] } },
   'POST /api/admin/staff': { body: person, asks: 'POST /functions/v1/staff-accounts', answers: { 'staff-accounts': { id, token: 'once', type: 'invite' } },

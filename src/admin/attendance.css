@@ -10,10 +10,50 @@
 .attendance-name .admin-switch button { padding-inline: 12px; }
 /* Only a custom name can be typed. */
 .admin-dialog .attendance-name input:read-only { background: transparent; border-color: var(--field-line); color: var(--muted); cursor: default; }
+.attendance-name-label { font-size: .875rem; font-weight: 600; }
+.attendance-pages { display: flex; align-items: center; justify-content: center; gap: 14px; }
+.attendance-pages > span { min-width: 72px; text-align: center; font-variant-numeric: tabular-nums; }
+/* Sets the fields apart from the print button. */
+.attendance-sizes[open] { margin-bottom: 14px; }
+/* Stays in view, so guests further down the list can be printed without scrolling back. */
+.attendance-selection {
+  position: sticky; top: var(--admin-top, 0px); z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px;
+  min-height: 68px; padding-block: 12px; background: #0b0c0e;
+}
+.attendance-selection > span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.attendance-selection > .admin-check { min-height: 44px; cursor: pointer; }
+.attendance-selection > .button { margin-left: auto; }
+/* The rows hold the box's padding, so the color of a selected guest reaches every edge and follows the corners. */
+.admin .attendance-roster { padding: 0; }
+.admin .attendance-roster > p { padding: clamp(14px, 1.5vw, 20px); }
+.attendance-roster > * { padding-inline: clamp(14px, 1.5vw, 20px); }
+.attendance-roster > .admin-line {
+  flex-wrap: nowrap;
+  &:first-child { padding-top: 22px; border-top-left-radius: 15px; border-top-right-radius: 15px; }
+  &:last-child { padding-bottom: 22px; border-bottom-left-radius: 15px; border-bottom-right-radius: 15px; }
+}
+.attendance-roster > .admin-line:has(> input:checked) { background: color-mix(in srgb, var(--color-space-blue) 14%, var(--surface)); }
+.attendance-roster > .admin-line > input { flex: none; position: relative; z-index: 1; cursor: pointer; }
+.admin .attendance-roster label.admin-name { display: block; font-size: 1.25rem; font-weight: inherit; cursor: pointer; }
+/* Reaches over the checkbox, up to the first button and to both edges of the row. */
+.attendance-roster .admin-row-target label.admin-name::after { inset: -18px -12px -18px -40px; border-radius: 0; }
+.attendance-roster > .admin-line > .admin-tools { flex-wrap: nowrap; }
 .attendance-wide { grid-column: 1 / -1; }
-.attendance-label-settings { margin-top: 12px; }
-/* Matches the height and bottom edge of the field beside it. */
-.attendance-label-settings > button { align-self: end; height: 44px; }
+.admin-dialog .attendance-label-settings { margin-top: 12px; }
+/* The defaults on the Settings page, with a sample tag beside the fields. */
+.admin .admin-settings { display: grid; gap: 16px; padding-block: clamp(14px, 1.5vw, 20px); }
+.admin .admin-settings > :is(h2, p) { margin: 0; padding: 0; }
+.admin-settings > .button { justify-self: end; }
+.admin-settings-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 360px); align-items: start; gap: 24px; }
+@media (max-width: 1000px) { .admin-settings-columns { grid-template-columns: minmax(0, 1fr); } }
+/* The label on one line, then all four font sizes on the next. */
+.attendance-label-settings {
+  display: grid; gap: 14px;
+  > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  > p { margin: 0 0 -6px; color: var(--muted); font-size: .875rem; font-weight: 600; }
+  > p + div { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  > button { justify-self: end; }
+}
 .attendance-preview { width: min(100%, 360px); margin-inline: auto; overflow: hidden; background: white; }
 .attendance-preview .attendance-tag { transform: scale(var(--scale)); transform-origin: top left; }
 .attendance-tag {
@@ -39,18 +79,28 @@
 }
 .attendance-tag-name { font-weight: 750; }
 .attendance-tag-role {
-  font-size: 3.8cqw;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: .05em;
 }
-.attendance-tag-detail { font-size: 3.8cqw; }
 /* Specific enough to beat the general dialog image rule, so the preview and the print match. */
-.attendance-tag .attendance-tag-inner img { width: auto; max-width: 100%; height: 13cqw; margin: 0; object-fit: contain; filter: grayscale(1); }
 .attendance-print { display: none; }
 @media (max-width: 560px) {
+  .attendance-roster > .admin-line { flex-wrap: wrap; column-gap: 12px; }
+  .attendance-roster > .admin-line > .admin-main { flex-basis: 0; }
+  .attendance-roster > .admin-line > .admin-tools { flex-basis: 100%; }
+  .attendance-roster .admin-row-target label.admin-name::after { bottom: -6px; }
+  .attendance-label-settings > div, .attendance-label-settings > p + div { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .attendance-label-settings > div > :nth-child(3):last-child { grid-column: 1 / -1; }
   .attendance-name .admin-switch { flex: 1 1 100%; }
   .attendance-name .admin-switch button { flex: 1 1 auto; padding-inline: 6px; }
+}
+/* The two answers after printing sit at opposite edges, on one line on phones too. */
+.admin-dialog-actions.attendance-question {
+  flex-wrap: nowrap; justify-content: space-between;
+  @media (max-width: 560px) { > button { padding-inline: 14px; } }
+  /* On the narrowest phones the buttons get smaller, then stack. */
+  @media (max-width: 389px) { flex-wrap: wrap; > button { flex: 1 1 auto; padding-inline: 10px; gap: 6px; font-size: .875rem; white-space: nowrap; } }
 }
 @media print {
   html:has(.attendance-print), body:has(.attendance-print) {
@@ -63,4 +113,5 @@
   body:has(.attendance-print) > :not(:has(.attendance-print)) { display: none !important; }
   .attendance-print { display: block !important; }
   .attendance-print .attendance-tag { margin: 0; break-inside: avoid; }
+  .attendance-print .attendance-tag:not(:last-child) { break-after: page; }
 }

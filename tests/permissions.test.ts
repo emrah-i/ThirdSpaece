@@ -2,6 +2,7 @@ import type { PGlite } from '@electric-sql/pglite';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { newEvent } from '../src/admin/editor';
 import { directories } from '../src/shared/admin';
+import { nameTagDefaults } from '../src/shared/nameTag';
 import { expandPermissions, permissions, type Permission } from '../src/shared/permissions';
 import { as, database, type Claims } from './database';
 
@@ -89,6 +90,18 @@ describe('each permission allows only its own operation', () => {
     });
   }
 
+  it('name tag defaults, which only the Owner changes', async () => {
+    const [{ name_tag }] = await run(await person('attendees.read'), 'select name_tag from public.admin_settings');
+    expect(name_tag).toEqual(nameTagDefaults);
+    const everyone = await person(...permissions);
+    const write = (who: { sub: string }) => run(who, 'update public.admin_settings set name_tag=$1 returning id', [nameTagDefaults]);
+    expect(await write(everyone)).toHaveLength(0);
+    expect(await write(boss)).toHaveLength(1);
+    expect(await run(await person('events.read'), 'select id from public.admin_settings')).toHaveLength(0);
+    await expect(run(boss, 'insert into public.admin_settings(name_tag) values($1)', [nameTagDefaults])).rejects.toThrow(denied);
+    await expect(run(boss, 'delete from public.admin_settings')).rejects.toThrow(denied);
+  });
+
   it('attendees, including roster syncing', async () => {
     const { id: event } = await save(boss, live);
     const add = (who: { sub: string }, attendee = crypto.randomUUID()) =>
@@ -104,6 +117,10 @@ describe('each permission allows only its own operation', () => {
       run(who, "select public.save_event_attendee($1,$2,false,'{}',true)", [event, guest]);
     await checkIn(updater);
     for (const who of [creator, remover, reader, none]) await expect(checkIn(who)).rejects.toThrow('not found');
+    const mark = (who: { sub: string }) => run(who, 'select public.mark_attendance($1,$2,false)', [event, [guest]]);
+    for (const who of [creator, remover, reader, none]) await expect(mark(who)).rejects.toThrow(denied);
+    expect(await mark(updater)).toHaveLength(1);
+    await expect(run({ sub: '' }, 'select public.mark_attendance($1,$2,true)', [event, [guest]], { role: 'anon' })).rejects.toThrow(denied);
     for (const who of [creator, updater, reader, none]) await expect(link(who)).rejects.toThrow(denied);
     await link(both);
     await run(both, "select public.sync_event_attendance($1,'evt-1',now(),false,$2)",

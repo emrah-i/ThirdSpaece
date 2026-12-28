@@ -14,6 +14,7 @@ import { AdminDialog, askText, confirmAction } from './Dialog';
 import { api, instant, labels, localTime, missingForPublication, publicationQuestion, publicationTime, readSchedule, savedTime, templateSchedule, writeSchedule, type Schedule } from './editor';
 import { Icon } from '../components/Icon';
 import { move, Order } from './Order';
+import { Message } from './Messages';
 
 const reminderText = (minutes: number) => {
   const [n, unit] =
@@ -563,11 +564,9 @@ export function EventEditor(props: {
         </For></div>
       </section>
       <Show when={!props.template}><EventPhotos items={event.gallery || []} change={items=>set('gallery',items)}/></Show>
+      <Message tone="success" text={notice()} close={() => setNotice('')} />
+      <Message tone="error" text={scheduling() ? '' : error()} close={() => setError('')} />
       <div class="admin-save">
-        <Show when={notice()}><p role="status">{notice()}</p></Show>
-        <Show when={error() && !scheduling()}>
-          <p role="alert">{error()}</p>
-        </Show>
         <Show when={props.scheduled && dirty()}>
           <p class="admin-warning">The last saved version will go live at {publicationTime(initial.publish_at!, event.timeZone)}.</p>
         </Show>

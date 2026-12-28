@@ -65,7 +65,11 @@ test('every modal looks and behaves like the others', async ({ page }) => {
   await open('Add Attendee', pages.attendance, () => button(page, 'Add Attendee').click());
   await open('Edit Attendee', pages.attendance, () => button(page, 'Edit Jane Rivera').click());
   await open('Name Tag', pages.attendance, () => button(page, 'Name Tag for Jane Rivera').click());
-  await open('Delete Guest', pages.attendance, () => row(page, 'Jane Rivera').getByRole('button', { name: 'Delete' }).click());
+  await open('Name Tags', pages.attendance, async () => {
+    await page.getByLabel('Select All').check();
+    await button(page, 'Print Name Tags').click();
+  });
+  await open('Delete Guest', pages.attendance, () => choose(page, 'Jane Rivera', 'Delete'));
   await open('New Host', pages.hosts, () => page.getByRole('link', { name: 'New Host' }).click());
   await open('Edit Host', pages.hosts, () => page.getByRole('link', { name: 'Unused Host' }).click());
   await open('Delete Host', pages.hosts, () => row(page, 'Unused Host').getByRole('button', { name: 'Delete' }).click());
@@ -101,7 +105,7 @@ test('every modal looks and behaves like the others', async ({ page }) => {
     }
     expect.soft(actions.filter(action => action.primary).length, title + ' has one main action').toBeLessThanOrEqual(1);
     // Anything that saves, changes or deletes offers a way out first. These only share, print or show something.
-    if (['Event QR Code', 'Archived Event', 'Name Tag', 'Connected Accounts', 'Setup Link'].includes(title)) continue;
+    if (['Event QR Code', 'Archived Event', 'Name Tag', 'Name Tags', 'Connected Accounts', 'Setup Link'].includes(title)) continue;
     expect.soft(actions[0]?.text, title + ' starts with Cancel').toMatch(/^(Cancel|Keep )/);
     expect.soft(actions.at(-1)?.primary, title + ' ends with its main action').toBe(true);
     if (/^(Delete|Disable)/.test(title)) expect.soft(actions.at(-1)?.destructive, title + ' is red').toBe(true);

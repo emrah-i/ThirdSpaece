@@ -15,7 +15,7 @@ const adminLoads: [string, RegExp][] = [
   ['dashboard', /\/api\/admin\/workspace/], ['events', /\/api\/admin\/workspace/], ['templates', /\/api\/admin\/workspace/], ['hosts', /\/api\/admin\/workspace/],
   ['attendance', /\/api\/admin\/events\/[^/]+\/attendance$/], ['subscribers', /\/api\/admin\/subscribers(\?|$)/], ['subscriber', /\/api\/admin\/subscribers\/a{32}/],
   ['social', /\/api\/admin\/social\/posts/], ['edit-post', /\/api\/admin\/social\/posts\/sp_draft/], ['analytics', /\/api\/admin\/social\/feed/],
-  ['people', /\/api\/admin\/staff$/], ['roles', /\/api\/admin\/staff$/],
+  ['people', /\/api\/admin\/staff$/], ['roles', /\/api\/admin\/staff$/], ['settings', /\/api\/admin\/settings\/name-tag$/],
 ];
 
 test('admin pages show a skeleton while they load, then their content', async ({ page }) => {
@@ -37,6 +37,36 @@ test('admin pages show a skeleton while they load, then their content', async ({
     await release();
     await expect.soft(page.locator('.calendar-skeleton'), name + ' replaces its skeleton').toHaveCount(0);
     await expect.soft(page.locator('.admin main h1').first(), name).toBeVisible();
+  }
+});
+
+test('admin skeletons have the layout of the page that replaces them', async ({ page }) => {
+  test.setTimeout(120000);
+  const { pages } = await portal(page);
+  /** Where the title, tabs, filters and first row are, and how wide. */
+  const layout = () => page.evaluate(() => ['h1', '.admin-views', '.admin-filters', '.attendance-selection', '.admin-line'].map(part => {
+    const box = document.querySelector('.admin main ' + part)?.getBoundingClientRect();
+    return box ? { part, top: box.top + scrollY, left: box.left, width: part === 'h1' ? 0 : box.width } : { part };
+  }));
+  for (const name of ['events', 'templates', 'hosts', 'attendance', 'subscribers', 'people', 'roles']) {
+    const seen: Record<string, Awaited<ReturnType<typeof layout>>> = {};
+    const own = adminLoads.find(([page]) => page === name)![1];
+    // First the whole portal, then the page inside it once the portal is there.
+    for (const [stage, request] of [['portal', /\/api\/admin\/workspace/], ['page', own]] as const) {
+      // Some pages load nothing of their own.
+      if (stage === 'page' && String(own).includes('workspace')) continue;
+      const release = await hold(page, request);
+      await page.goto(pages[name]);
+      await page.locator(stage === 'portal' ? '.admin-skeleton' : '.admin nav').waitFor({ state: 'attached' });
+      await expect(page.locator('.admin main .admin-line').first()).toBeAttached();
+      await page.evaluate(() => document.fonts.ready);
+      seen[stage] = await layout();
+      await release();
+    }
+    await visit(page, pages[name]);
+    const real = await layout();
+    for (const [stage, parts] of Object.entries(seen)) for (const [i, part] of parts.entries()) for (const side of ['top', 'left', 'width'] as const)
+      expect.soft(Math.abs((part[side] ?? -1) - (real[i][side] ?? -1)), `${name}: ${side} of ${part.part} in the ${stage} skeleton`).toBeLessThanOrEqual(4);
   }
 });
 

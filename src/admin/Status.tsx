@@ -9,8 +9,8 @@ const looks: Record<string, [IconName, Tone]> = {
   Publishing: ['sync', 'blue'], Posted: ['check', 'green'], 'Partly Posted': ['warning', 'amber'], Failed: ['close', 'red'],
   Connected: ['check', 'green'], Reconnect: ['retry', 'amber'], 'Not Connected': ['ban', 'gray'],
   Confirmed: ['check', 'green'], Pending: ['waiting', 'amber'], Unsubscribed: ['ban', 'gray'], Bounced: ['warning', 'red'], 'Not Subscribed': ['ban', 'gray'],
+  'Checked In': ['check', 'green'], 'Not Checked In': ['close', 'red'],
   Owner: ['admin', 'blue'], Active: ['check', 'green'], Invited: ['mail', 'amber'], Disabled: ['ban', 'gray'],
-  Attended: ['check', 'green'], Expected: ['time', 'gray'], Going: ['date', 'gray'], 'Pending approval': ['waiting', 'amber'], Waitlisted: ['waiting', 'gray'], 'Not going': ['ban', 'gray'],
 };
 const look = (status: string) => looks[status] ?? (['attendance', 'gray'] as [IconName, Tone]);
 

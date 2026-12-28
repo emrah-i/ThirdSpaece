@@ -15,7 +15,8 @@ async function signInAsOwner(page: Page, path = '/admin') {
   await page.getByLabel('Password', { exact: true }).fill('fixture-only');
   await exact(page, 'Sign In').click();
   await verify(page);
-  // The loading skeleton has no heading.
+  // The loading skeleton has a heading but no links in its menu.
+  await expect(page.locator('nav[aria-label=Administration] a').first()).toBeAttached();
   await expect(page.locator('.admin main h1')).toBeVisible();
 }
 /** Creates a record through the API as whoever is signed in on this page. */
@@ -109,7 +110,7 @@ test('staff see only what their role allows, and never the Admin tab', async ({ 
     address: { city: 'Arlington' }, start: '2099-01-01T10:00:00Z', end: '2099-01-01T12:00:00Z', published: true })).body.id;
   const viewer = await join(browser, await invite(page, 'Vic', 'Viewer'));
   expect(await tabs(viewer)).toEqual(['Dashboard', 'Events', 'Templates', 'Directory']);
-  for (const path of ['access', 'access/roles']) {
+  for (const path of ['access', 'access/roles', 'access/settings']) {
     await viewer.goto('/admin/' + path);
     await expect(viewer.getByRole('alert')).toContainText('don’t have permission');
     await expect(viewer.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
@@ -248,9 +249,20 @@ test('attendance follows create, update and delete permissions', async ({ page, 
   await create(page, 'events/' + event + '/attendance/attendee', { id: crypto.randomUUID(), create: true, edits: { firstName: 'John', lastName: 'Smith' } });
   const viewer = await join(browser, await invite(page, 'Vic', 'Viewer'), path);
   await expect(viewer.getByRole('heading', { name: 'John Smith' })).toBeVisible();
-  for (const name of ['Add Attendee', 'Mark Attended', 'Edit John Smith', 'Delete', 'Sync from Luma'])
+  for (const name of ['Add Attendee', 'Edit John Smith', 'More actions for John Smith', 'Sync from Luma'])
     await expect(exact(viewer, name)).toHaveCount(0);
+  // Printing needs no other permission, but only people who can update guests check them in.
+  const marked: string[] = [];
+  viewer.on('request', request => { if (request.url().endsWith('/check-in')) marked.push(request.url()); });
+  await viewer.evaluate(() => { window.print = () => { document.body.dataset.printed = 'true'; }; });
+  await viewer.getByLabel('John Smith', { exact: true }).check();
+  await exact(viewer, 'Print Name Tags').click();
+  await exact(viewer, 'Print Name Tag').click();
+  await expect(viewer.locator('body')).toHaveAttribute('data-printed', 'true');
+  await expect(viewer.getByRole('dialog')).toHaveCount(0);
+  expect(marked).toEqual([]);
   await page.goto(path);
+  await exact(page, 'More actions for John Smith').click();
   await exact(page, 'Delete').click();
   await exact(page, 'Delete Permanently').click();
   await expect(page.getByRole('status').filter({ hasText: 'Deleted John Smith.' })).toBeVisible();

@@ -9,8 +9,10 @@ import {
 } from '../shared/social';
 import { ActionMenu } from './ActionMenu';
 import { AdminDialog, confirmAction } from './Dialog';
-import { api, eventDate, reveal } from './editor';
+import { api, eventDate } from './editor';
+import { PostListSkeleton, PostsSkeleton } from './Skeleton';
 import { LoadError } from './LoadError';
+import { Message } from './Messages';
 import { SocialPreview } from './SocialPreview';
 import { StatusPill, StatusTile, StatusWord } from './Status';
 import './social.css';
@@ -199,7 +201,7 @@ export function SocialSummary(props: { session: AdminSession; data: ReturnType<t
               <h3>{list.heading}</h3>
               <Show when={props.data.ready()} fallback={<>
                 <span class="sr-only" role="status">Loading posts…</span>
-                <div class="admin-list admin-list-skeleton calendar-skeleton" aria-hidden="true"><For each={[1, 2, 3]}>{() => <span />}</For></div>
+                <PostListSkeleton />
               </>}>
                 <div class="admin-list">
                   <For each={props.data.rows().filter(row => socialStage(row) === list.stage).slice(0, 5)} fallback={
@@ -353,10 +355,9 @@ export function SocialPage(props: {
 
   return (
     <>
-      <Show when={error()}>
-        <Show when={page()} fallback={<LoadError message={error()} retry={() => void load()} />}><p role="alert" ref={reveal}>{error()}</p></Show>
-      </Show>
-      <Show when={message()}><p role="status" ref={reveal}>{message()}</p></Show>
+      <Show when={error() && !page()}><LoadError message={error()} retry={() => void load()} /></Show>
+      <Message tone="error" text={page() ? error() : ''} close={() => setError('')} />
+      <Message tone="success" text={message()} close={() => setMessage('')} />
       <SocialHeading session={props.session} accounts={accounts()} refresh={() => void load()} />
       <div class="admin-tools admin-filters">
         <input type="search" aria-label="Search" placeholder="Search descriptions" value={search()} onInput={e => { setSearch(e.currentTarget.value); remember(); }} />
@@ -378,7 +379,7 @@ export function SocialPage(props: {
       <Show when={page()} fallback={
         <Show when={!error()}>
           <span class="sr-only" role="status">Loading posts…</span>
-          <div class="admin-list admin-list-skeleton calendar-skeleton" aria-hidden="true"><For each={[1, 2, 3, 4]}>{() => <span />}</For></div>
+          <PostsSkeleton />
         </Show>
       }>
         <div class="admin-list admin-events" aria-busy={busy()}>
@@ -393,6 +394,11 @@ export function SocialPage(props: {
                     <p class="social-when"><span>{dateOf(row)}</span><NetworkIcons networks={row.networks} /></p>
                     <Show when={metricsText(row.found)}>{text => <p>{text()}</p>}</Show>
                   </div>
+                  <Show when={row.outside!.url}>{url =>
+                    <div class="admin-tools admin-event-actions">
+                      <a class="admin-secondary" href={url()} target="_blank" rel="noopener noreferrer"
+                        aria-label={'View Post ' + nameOf(row) + ' on ' + networkNames[row.outside!.network]}><Icon name="external-link" />View Post</a>
+                    </div>}</Show>
                 </>}>{post => <Post row={row} post={post()} />}</Show>
               </div>
             )}

@@ -144,7 +144,7 @@ export function attendanceRoutes(admin: FastifyInstance, key: string | undefined
     const event = eventId.parse(req.params.eventId);
     const input = z.object({
       id: z.uuid(), create: z.boolean().default(false),
-      edits: attendeeProfile.partial().default({}), attended: z.boolean().optional(),
+      edits: attendeeProfile.partial().default({}),
     }).parse(req.body);
     if (input.create && !input.edits.firstName) {
       return reply.code(400).send({ message: 'Enter a first name.' });
@@ -157,11 +157,22 @@ export function attendanceRoutes(admin: FastifyInstance, key: string | undefined
       }
     }
     const response = await store(req, '/rpc/save_event_attendee', 'POST', {
-      p_event: event, p_id: input.id, p_new: input.create, p_edits: input.edits, p_attended: input.attended ?? null,
+      p_event: event, p_id: input.id, p_new: input.create, p_edits: input.edits, p_attended: null,
     });
     if (response.status === 404) return reply.code(404).send({ message: 'This attendee is no longer available.' });
     if (!response.ok) throw new Error('Attendance write failed');
     return { ok: true };
+  });
+
+  /** Checks guests in or back out, and answers with the ones that changed. */
+  admin.post(params + '/check-in', needs('attendees.update'), async (req: Request) => {
+    const event = eventId.parse(req.params.eventId);
+    const { ids, attended } = z.strictObject({
+      ids: z.array(z.uuid()).min(1).max(500), attended: z.boolean(),
+    }).parse(req.body);
+    const response = await store(req, '/rpc/mark_attendance', 'POST', { p_event: event, p_ids: ids, p_attended: attended });
+    if (!response.ok) throw new Error('Check-in failed');
+    return response.json<string[]>();
   });
 
   admin.delete(params + '/attendee/:id', needs('attendees.delete'), async (req, reply) => {

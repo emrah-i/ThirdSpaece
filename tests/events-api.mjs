@@ -16,7 +16,7 @@ const all = areas.flatMap(area => ['create', 'read', 'update', 'delete', ...(['e
 const role = (name, permissions) => ({ id: crypto.randomUUID(), name, description: '', permissions });
 // An invited person shares the store of the Owner who invited them.
 const newStore = () => ({ templates: [], featured: [], events: [], attendance: [], hosts: [], vendors: [], collaborators: [], venues: [], speakers: [],
-  staff: [], staff_roles: [
+  admin_settings: [], staff: [], staff_roles: [
     role('Event Editor', all.filter(p => !/^attendees|^subscribers|^social|delete$|publish$/.test(p))),
     role('Viewer', all.filter(p => p.endsWith('.read') && !/^(subscribers|social)/.test(p))),
   ] });
@@ -166,6 +166,15 @@ createServer(async (request, response) => {
         event.was_published = null;
       }
       return json([{ id }]);
+    }
+    if (key === 'admin_settings') {
+      state.admin_settings = [body];
+      return json([body]);
+    }
+    if (key === 'mark_attendance') {
+      const changed = state.attendance.filter(row => row.event_id === body.p_event && body.p_ids.includes(row.id) && !!row.manual_checked_in_at !== body.p_attended);
+      for (const row of changed) row.manual_checked_in_at = body.p_attended ? new Date().toISOString() : null;
+      return json(changed.map(row => row.id));
     }
     if (key === 'save_event_attendee') {
       const row = state.attendance.find(a => a.event_id === body.p_event && a.id === body.p_id);

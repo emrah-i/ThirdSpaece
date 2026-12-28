@@ -71,7 +71,7 @@ Social links are only compared with `src/content/site.json`. Instagram, TikTok a
 Allowed exceptions:
 
 - The form error tooltip is dark red on pale pink (`#df0000` on `#ffebf1`), because the shared red is too faint there.
-- Error banners are near-black with text and an icon in the shared red.
+- Inline error banners are near-black with text and an icon in the shared red. Pop-up messages are the gray of a card, with the icon and text in the same color.
 - Publish on a gray button uses a lighter green, which stays readable on gray.
 - Event posters have their own artwork colors.
 - Network previews copy another app’s colors.
@@ -98,9 +98,9 @@ Sign in at `/admin` and follow safety rule 3.
 2. Events: each status, the filters, the Archived tab, the three-dot menu
 3. An event of each kind: Preview on desktop and mobile
 4. Templates and all five directory tabs
-5. Attendance: the roster, a name tag preview, exports
+5. Attendance: the roster, selecting guests, the name tag previews (if you print, choose Not Checked In afterwards), exports
 6. Subscribers and Social Media, if this environment has their keys
-7. Admin: People and Roles
+7. Admin: People, Roles and Settings
 
 ### Read-only database checks
 
@@ -142,5 +142,5 @@ Only with a mailbox you control, after a release:
 1. Send the contact form. The team email and the receipt arrive.
 2. Join the newsletter, confirm from the email, and check that one tagged contact receives one welcome email.
 3. Unsubscribe from that email.
-4. Sync one real Luma event and print one name tag.
+4. Sync one real Luma event and print three name tags together.
 5. Publish one test post to each network, then delete it there.

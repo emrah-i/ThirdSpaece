@@ -1,45 +1,38 @@
-import { createSignal, Show } from 'solid-js';
+import { createSignal, Show, type JSX } from 'solid-js';
 import { Icon } from '../components/Icon';
 
 const each = '.admin-order';
 
-/** Move up, move down and remove buttons beside one item in a list. Remove turns them into Cancel and Confirm first. */
-export function Order(props: {
-  index: number;
-  count: number;
-  move: (to: number) => void;
-  remove: () => void;
-  name: string;
-}) {
+/**
+ * A red X that turns into Confirm, with a gray X to its right that cancels.
+ * Buttons passed as children come first and make room for the question.
+ */
+export function RemoveButton(props: { name: string; remove: (buttons: HTMLElement) => void; disabled?: boolean; class?: string; children?: JSX.Element }) {
   const [confirming, setConfirming] = createSignal(false);
   let root!: HTMLSpanElement;
-  let last!: HTMLButtonElement;
-  function cancel() {
+  let main!: HTMLButtonElement;
+  function cancel(event?: MouseEvent) {
+    // Cancel appears under the pointer, so the second half of a double-click must not count.
+    if (event && event.detail > 1) return;
     setConfirming(false);
-    last.focus({ preventScroll: true });
+    main.focus({ preventScroll: true });
   }
   function remove(event: MouseEvent) {
     if (!confirming()) {
       setConfirming(true);
       // WebKit does not focus a clicked button, and leaving the buttons cancels.
-      last.focus({ preventScroll: true });
+      main.focus({ preventScroll: true });
       return;
     }
-    // Confirm appears under the pointer, so the second half of a double-click must not count.
     if (event.detail > 1) return;
-    const scope = root.closest('fieldset, .admin-picker, section')!;
-    const position = Array.from(scope.querySelectorAll(each)).indexOf(root);
     // Lists keyed by position reuse this component for the next item.
     setConfirming(false);
-    props.remove();
-    const left = scope.querySelectorAll(each);
-    const next = left[Math.min(position, left.length - 1)]?.querySelector<HTMLElement>('.admin-remove')
-      ?? scope.querySelector<HTMLElement>('select, input, button');
-    next?.focus({ preventScroll: true });
+    props.remove(root);
   }
   return (
     <span
-      class="admin-tools admin-order"
+      class={'admin-tools admin-remover ' + (props.class ?? '')}
+      classList={{ 'admin-asking': confirming() }}
       ref={root}
       onMouseDown={(e) => {
         // Pressing a button would otherwise take focus away in WebKit and cancel before the click.
@@ -57,39 +50,57 @@ export function Order(props: {
         if (document.hasFocus() && !root.contains(e.relatedTarget as Node | null)) setConfirming(false);
       }}
     >
+      <Show when={!confirming()}>{props.children}</Show>
       <button
         type="button"
-        class="admin-secondary admin-square"
-        aria-label={confirming() ? 'Keep ' + props.name : 'Move ' + props.name + ' up'}
-        title={confirming() ? 'Cancel' : undefined}
-        disabled={!confirming() && !props.index}
-        onClick={() => (confirming() ? cancel() : props.move(props.index - 1))}
-      >
-        <Icon name={confirming() ? 'close' : 'arrow-up'} />
-      </button>
-      <Show when={!confirming()}>
-        <button
-          type="button"
-          class="admin-secondary admin-square"
-          aria-label={'Move ' + props.name + ' down'}
-          disabled={props.index === props.count - 1}
-          onClick={() => props.move(props.index + 1)}
-        >
-          <Icon name="arrow-down" />
-        </button>
-      </Show>
-      <button
-        type="button"
-        ref={last}
+        ref={main}
         class="admin-secondary admin-remove"
         classList={{ 'admin-square': !confirming() }}
+        disabled={props.disabled}
         aria-label={(confirming() ? 'Confirm removing ' : 'Remove ') + props.name}
+        title={confirming() ? undefined : 'Remove ' + props.name}
         onClick={remove}
       >
         <Icon name={confirming() ? 'check' : 'close'} />
         <Show when={confirming()}>Confirm</Show>
       </button>
+      <Show when={confirming()}>
+        <button type="button" class="admin-secondary admin-square" aria-label={'Keep ' + props.name} title="Cancel" onClick={cancel}>
+          <Icon name="close" />
+        </button>
+      </Show>
     </span>
+  );
+}
+
+/** Move up, move down and remove buttons beside one item in a list. */
+export function Order(props: {
+  index: number;
+  count: number;
+  move: (to: number) => void;
+  remove: () => void;
+  name: string;
+}) {
+  function remove(root: HTMLElement) {
+    const scope = root.closest('fieldset, .admin-picker, section')!;
+    const position = Array.from(scope.querySelectorAll(each)).indexOf(root);
+    props.remove();
+    const left = scope.querySelectorAll(each);
+    const next = left[Math.min(position, left.length - 1)]?.querySelector<HTMLElement>('.admin-remove')
+      ?? scope.querySelector<HTMLElement>('select, input, button');
+    next?.focus({ preventScroll: true });
+  }
+  return (
+    <RemoveButton class="admin-order" name={props.name} remove={remove}>
+      <button type="button" class="admin-secondary admin-square" aria-label={'Move ' + props.name + ' up'}
+        disabled={!props.index} onClick={() => props.move(props.index - 1)}>
+        <Icon name="arrow-up" />
+      </button>
+      <button type="button" class="admin-secondary admin-square" aria-label={'Move ' + props.name + ' down'}
+        disabled={props.index === props.count - 1} onClick={() => props.move(props.index + 1)}>
+        <Icon name="arrow-down" />
+      </button>
+    </RemoveButton>
   );
 }
 

@@ -24,6 +24,50 @@
   }
 }
 .admin .admin-warning { background: #35291a; color: #ffd998; }
+/* Pop-up messages, centered at the top of the page's own area and above everything but dialogs. */
+.admin-messages {
+  position:fixed; z-index:5; top:calc(var(--admin-top,0px) + 16px); left:244px; right:0; padding-inline:16px; pointer-events:none;
+  /* A long stack, such as many guests checked in at once, scrolls. */
+  max-height:min(60svh,560px); overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none;
+  /* Below the editor's own bar, which keeps the title and Exit in view. */
+  :root:has(.admin-topbar) & { top:calc(var(--admin-top,0px) + 84px); }
+}
+.admin-message {
+  --sign:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9.5'/%3E%3Cpath d='m8 12.4 2.7 2.7L16 9.6'/%3E%3C/svg%3E");
+  display:flex; align-items:center; gap:4px; width:min(100%,520px); min-height:60px; margin:0 auto 10px; padding:9px 10px 9px 20px; border:1px solid var(--line); border-radius:20px;
+  background:var(--surface); box-shadow:0 10px 36px #0009; pointer-events:auto;
+  &::before { content:""; flex:none; width:22px; height:22px; margin-right:6px; background:var(--tone); mask:var(--sign) center / contain no-repeat; }
+  &[data-tone=amber] { --sign:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9.5'/%3E%3Cpath d='M12 11.4v5M12 7.6v.01'/%3E%3C/svg%3E"); }
+  &[data-tone=red] { --sign:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.3 4 2.3 17.6A2 2 0 0 0 4 20.6h16a2 2 0 0 0 1.7-3L13.7 4a2 2 0 0 0-3.4 0ZM12 9v4.4m0 3.4v.01'/%3E%3C/svg%3E"); }
+  .admin & > p { flex:1; min-width:0; padding:8px 0; border:0; background:none; color:var(--tone); font-size:.9375rem; font-weight:600; line-height:1.4; &::before { content:none; } }
+  > button { flex:none; }
+  /* Safari loses track of the pointer when the icon under it is swapped, so only the button counts. */
+  > .admin-icon { position:relative; border-radius:50%; .icon { width:15px; height:15px; pointer-events:none; } }
+}
+.admin-message-ring {
+  position:absolute; inset:0; width:100%; height:100%; rotate:-90deg; fill:none; stroke-width:3; pointer-events:none;
+  /* The path the countdown leaves behind. */
+  :first-child { stroke:var(--line); }
+  :last-child { stroke:white; stroke-linecap:round; stroke-dasharray:1; animation:admin-message-ring var(--message-time) linear forwards; }
+  [data-held] & :last-child { animation-play-state:paused; }
+}
+/* Its height opens and closes with it, so the messages around it slide. */
+.admin-message-row {
+  display:grid; grid-template-rows:1fr; animation:admin-message-in 200ms ease-out;
+  > div { min-width:0; min-height:0; }
+  &[inert] { animation:admin-message-out 200ms ease-out forwards; .admin-message { pointer-events:none; } }
+}
+@keyframes admin-message-ring { to { stroke-dashoffset:1; } }
+@keyframes admin-message-in { from { grid-template-rows:0fr; opacity:0; } }
+@keyframes admin-message-out { to { grid-template-rows:0fr; opacity:0; } }
+@keyframes admin-message-fade { from { opacity:0; } }
+@keyframes admin-message-gone { to { opacity:0; } }
+/* The fade and the countdown move nothing across the screen, so they stay. */
+@media (prefers-reduced-motion:reduce) {
+  .admin-message-row { animation:admin-message-fade 200ms ease-out !important; &[inert] { animation:admin-message-gone 200ms ease-out forwards !important; } }
+  .admin-message .admin-message-ring :last-child { animation:admin-message-ring var(--message-time) linear forwards !important; }
+  .admin-message[data-held] .admin-message-ring :last-child { animation-play-state:paused !important; }
+}
 /* Retry sits to the right of the banner, at the same height. */
 .admin-load-error { display:flex; gap:10px; > p { flex:1; min-width:0; } > button { flex:none; } }
 .admin-login {
@@ -95,8 +139,6 @@
 .admin-event-heading { display:flex; align-items:center; flex-wrap:wrap; gap:4px 10px; }
 .admin-event-heading .admin-name { min-width:0; max-width:100%; overflow-wrap:anywhere; }
 .admin-line > .admin-tools { margin-left:auto; justify-content:flex-end; }
-/* Messages appear above lists and scroll into view. Safari would undo that scroll during the next tap, which then misses. */
-.admin main { overflow-anchor:none; }
 /* A status is a solid tile with a white icon at the start of the row, and its word above the title in exactly the same color. */
 [data-tone] { --tone:#8b95a3; }
 [data-tone=blue] { --tone:var(--color-space-blue); }
@@ -107,7 +149,6 @@
 .admin-tile { flex:none; display:grid; place-items:center; width:44px; height:44px; border-radius:12px; background:var(--tone); color:white; .icon { width:20px; height:20px; } }
 .admin-status { display:block; margin-bottom:2px; color:var(--tone); font-size:.8125rem; font-weight:600; line-height:1.3; }
 .admin-pill { display:inline-flex; align-items:center; gap:7px; margin:0; .icon { width:15px; height:15px; } }
-.admin-list-skeleton span { height:20px; margin-block:26px; }
 /* Label and value pairs on read-only pages. */
 .admin-facts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px 24px; }
 .admin-facts > div { min-width:0; }
@@ -156,8 +197,14 @@
 .admin-remove { --admin-fill:var(--danger); --admin-hover:var(--danger-hover); }
 .admin-secondary.admin-square { flex:none; width:40px; height:40px; padding:0; }
 .admin-order { flex:none; flex-wrap:nowrap; gap:8px; width:148px; .admin-square { width:44px; } }
-/* Confirm fills the space of the down arrow and the X. */
-.admin-order .admin-remove:not(.admin-square) { flex:1; height:40px; min-height:40px; padding:0 6px; gap:8px; font-size:.875rem; .icon { width:14px; height:14px; } }
+/* Everything in the group has one height, so Confirm and its X always match. Widths follow their content. */
+.admin-tools.admin-remover {
+  flex-wrap:nowrap; gap:8px;
+  > .admin-secondary { height:var(--tall,40px); min-height:0; padding-block:0; }
+  .admin-remove:not(.admin-square) { padding-inline:14px; gap:8px; font-size:.875rem; }
+}
+/* Confirm fills the space of the two arrows. */
+.admin-tools.admin-order .admin-remove:not(.admin-square) { flex:1; padding-inline:6px; }
 /* Attached hosts, vendors, collaborators and speakers. The buttons sit outside the filled row, or below it without room. */
 .admin-picker { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; }
 .admin-picker > .admin-row { margin-bottom:4px; }
@@ -397,7 +444,9 @@
 @media(max-width:850px) {
   .admin { --admin-top:77px; grid-template-columns: minmax(0,1fr); grid-template-rows: auto 1fr; }
   .admin-login { grid-row:1 / -1; }
-  .admin aside { height:auto; padding:18px; z-index:4; border-bottom:1px solid var(--line); }
+  .admin-messages { left:0; }
+  /* The open menu covers pop-up messages. */
+  .admin aside { height:auto; padding:18px; z-index:6; border-bottom:1px solid var(--line); }
   .admin aside img { margin:0; width:150px; }
   .admin-menu { display:grid; place-items:center; width:40px; height:40px; }
   .admin nav:not(.expanded) { display:none; }
@@ -412,7 +461,9 @@
   .admin-stats strong { font-size:1.5rem; }
   .admin-line,.admin-tools { gap:6px; }
   .admin-views:not(:has(> :nth-child(4))) { gap:22px; }
-  .admin-order { gap:8px; }
+  .admin-remover { gap:8px; }
+  /* The question needs more room than a phone leaves beside the link. */
+  .admin-social:has(> .admin-asking) { grid-template-columns:minmax(128px,30%) minmax(0,1fr); > .admin-asking { grid-column:1 / -1; justify-self:end; } }
   .admin-list .admin-secondary { gap:8px; padding-inline:12px; }
   /* The buttons and the menu share the line below the title. */
   .admin-event-actions,.admin-line:has(> .admin-tile) > .admin-tools { flex-basis:100%; }
@@ -461,17 +512,58 @@
 .admin-confirm { width:min(440px,100vw - 24px); overflow-wrap:anywhere; }
 .admin-confirm p { white-space:pre-line; }
 .admin-needs { margin-top:8px; padding-left:20px; list-style:disc; display:grid; gap:4px; }
-.admin .admin-skeleton { display:contents; }
-.admin-skeleton aside span { margin-bottom:24px; height:26px; }
-.admin-skeleton .admin-row span { width:38%; height:42px; }
-.admin-skeleton .admin-row span:last-child { width:26%; }
-.admin-skeleton .admin-stats span { height:60px; border-radius:16px; }
-.admin-skeleton main > span { height:76px; border-radius:12px; }
-.admin-skeleton .admin-columns > span { height:300px; border-radius:16px; }
-.admin-skeleton main.admin-editor > span { height:180px; }
+/*
+ * Loading. Skeletons are built from the pages' own layout classes (Skeleton.tsx). A bar of text is as tall as its line,
+ * with clear space above and below, and controls have the size of the real ones.
+ */
+.admin .skeleton { display:contents; }
+.admin .calendar-skeleton span {
+  flex:none; width:var(--w,100%); max-width:100%; height:var(--h,44px); border-radius:10px;
+  background-image:linear-gradient(100deg,#2a2f37 35%,#3a414c 50%,#2a2f37 65%);
+}
+.admin .calendar-skeleton .skeleton-text { height:1lh; border:solid transparent; border-width:.22lh 0; border-radius:calc(.22lh + 5px) / calc(.22lh + 5px); background-clip:padding-box; }
+.admin .calendar-skeleton .skeleton-button { border-radius:100px; }
+.admin .calendar-skeleton :is(.skeleton-button,.skeleton-secondary,.skeleton-tile) { background-image:linear-gradient(100deg,#363d48 35%,#464e5a 50%,#363d48 65%); }
+.admin .calendar-skeleton .skeleton-square { width:40px; height:40px; }
+.admin .calendar-skeleton .skeleton-tile { width:44px; border-radius:12px; }
+.admin .calendar-skeleton .skeleton-check { width:18px; height:18px; border-radius:4px; }
+.admin .calendar-skeleton .skeleton-thumb { width:52px; height:52px; }
+.admin .calendar-skeleton .skeleton-poster { width:44px; height:55px; }
+.admin .calendar-skeleton .skeleton-choice { height:64px; }
+.admin .calendar-skeleton .skeleton-switch { height:48px; }
+.admin .calendar-skeleton .skeleton-chart { height:240px; margin:8px 0 26px; }
+.admin .calendar-skeleton .skeleton-tag { height:auto; aspect-ratio:86/60; border-radius:0; }
+.admin .calendar-skeleton .skeleton-logo { width:172px; height:30px; margin-left:12px; }
+.skeleton-tag { background:none; }
+.skeleton-tab { flex:none; padding:10px 2px; border-bottom:2px solid transparent; }
+.admin .skeleton-filters > .skeleton-field:not([style*="--w"]) { flex:1 1 160px; }
+.skeleton-label { display:grid; gap:7px; min-width:0; font-weight:600; font-size:.875rem; .admin-when > & { flex:1 1 140px; } }
+.attendance-filters > .skeleton-label { flex:1 1 180px; &:first-child { flex-grow:3; } }
+.skeleton-end { margin-left:auto; justify-self:end; }
+.skeleton-summary { padding-block:9px; }
+/* Bars don't wrap like text does, so they must not widen the page. */
+.admin main:has(.calendar-skeleton),.attendance-page:has(.calendar-skeleton),.admin .calendar-skeleton :is(.attendance-form,.admin-settings,section,.social-results,.social-panel,.social-numbers > div,.skeleton-table),.admin-editor.calendar-skeleton { grid-template-columns:minmax(0,1fr); }
+.skeleton-table { display:grid; gap:18px; }
+/* The second line of text that only wraps on phones. */
+.skeleton-wrapped { display:none; }
+.skeleton-line { margin-top:4px; font-size:.9rem; line-height:1.55; }
+.skeleton-stat {
+  display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:60px; padding:12px 18px;
+  background:var(--surface); border:1px solid var(--surface-line); border-radius:16px;
+}
+.admin .skeleton-save { padding:0; background:none; }
+.skeleton-nav { display:grid; gap:2px; margin:42px -18px 0; > div { padding:12px 30px; } }
 @media(max-width:850px) {
-  .admin-skeleton aside span { margin:0; width:40%; }
-  .admin-skeleton aside span:not(:first-child) { display:none; }
+  .admin .calendar-skeleton .skeleton-logo { margin-left:0; width:150px; }
+  .admin-skeleton aside .admin-row { min-height:40px; }
+  .skeleton-nav { display:none; }
+}
+@media(max-width:560px) {
+  .skeleton-stat { gap:8px; min-height:52px; padding:8px 12px; font-size:.82rem; }
+  .admin .calendar-skeleton .admin-list .skeleton-secondary { width:calc(var(--w) - 9px); }
+  .skeleton-line.skeleton-wrapped { display:block; margin-top:0; }
+  .admin .calendar-skeleton .skeleton-several > .skeleton-field { flex:1 1 0; &:first-child { flex-basis:100%; } }
+  .admin .calendar-skeleton .skeleton-filters:has(> .skeleton-switch) > span { flex:1 1 100%; }
 }
 
 .event-preview {
@@ -496,28 +588,27 @@
 .crop-frame:active { cursor:grabbing; }
 .crop-frame img { pointer-events:none; }
 .crop-still { touch-action:auto; cursor:default; &:active { cursor:default; } }
-/* A directory image in the circle it has on the public site, with its controls beside it. */
+/* A directory image in the circle it has on the public site. Its buttons sit across from it, and its tools on a line below, both at the right edge. */
 .image-field {
-  display:grid; grid-template-columns:auto minmax(0,1fr); align-content:center; align-items:center; gap:10px 16px;
-  > span { grid-column:1/-1; font-weight:600; font-size:.875rem; }
-  > .crop-frame { width:96px; border-radius:50%; align-self:start; grid-row:2/span 2; &:focus-visible { outline-offset:3px; } }
+  display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:10px 16px;
+  > span:first-child { grid-column:1/-1; font-weight:600; font-size:.875rem; }
+  > .crop-frame { width:96px; border-radius:50%; &:focus-visible { outline-offset:3px; } }
   .portrait { width:100%; height:auto; aspect-ratio:1; background:#0b0c0e; }
   > [role=alert] { grid-column:1/-1; }
   &.image-over .portrait { outline:2px solid var(--color-space-blue); outline-offset:3px; }
 }
-.image-actions { display:flex; flex-wrap:wrap; gap:8px; .admin-square { width:44px; height:44px; } }
-.image-field:not(:has(.image-adjust)) .image-actions { grid-row:2/span 2; }
+.image-actions { --tall:44px; justify-self:end; .admin-secondary.admin-square { width:44px; } }
 .image-adjust {
-  display:flex; flex-wrap:wrap; align-items:center; gap:10px 8px;
-  .admin-dialog & > label { flex:1 1 100%; display:flex; align-items:center; gap:12px; }
+  grid-column:1/-1; display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:10px 12px;
+  .admin-dialog & > label { flex:0 1 230px; display:flex; align-items:center; gap:12px; input { min-width:0; } }
   .admin-switch { justify-self:auto; padding:3px; button { min-height:36px; } }
-  small { flex-basis:100%; color:var(--muted); }
+  small { flex-basis:100%; color:var(--muted); text-align:right; }
 }
 @media (max-width:560px) {
-  .image-field { gap:10px 12px; > .crop-frame { width:72px; grid-row:2; } }
-  .image-field:not(:has(.image-adjust)) .image-actions { grid-row:2; }
-  .image-actions { .admin-secondary { padding-inline:12px; } > :not(.admin-square) .icon { display:none; } }
-  .image-adjust { grid-column:1/-1; .admin-switch { flex:1; } }
+  .image-field { gap:10px 12px; > .crop-frame { width:72px; } }
+  .image-actions { .admin-secondary:not(.admin-square) { padding-inline:12px; } > :not(.admin-remove,.admin-square) .icon { display:none; } }
+  /* Zoom gets a line of its own. */
+  .admin-dialog .image-adjust > label { flex-basis:100%; }
 }
 .admin-dialog .poster-drop { min-height:88px; padding:12px; gap:4px; }
 .crop-settings,.feature-editor { display:grid; gap:14px; min-width:0; align-content:start; }

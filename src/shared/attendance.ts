@@ -69,9 +69,8 @@ export function guestSummary(counts: GuestCounts | undefined, ended: boolean) {
   return count.toLocaleString('en-US') + (ended ? ' attendee' : ' signup') + (count === 1 ? '' : 's');
 }
 
-/** The one status shown beside a guest. */
-export const guestStatus = (row: Attendee) =>
-  attended(row) ? 'Attended' : row.luma_status ? registrationLabel(row) : 'Expected';
+/** Why someone on the roster isn't a confirmed guest, such as “Waitlisted”. Empty for everyone who is. */
+export const registrationNote = (row: Attendee) => expected(row) ? '' : registrationLabel(row);
 
 export function registrationLabel(row: Attendee) {
   switch (row.luma_status) {

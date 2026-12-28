@@ -355,6 +355,13 @@ test('directory entries hold several social links', async ({ page, isMobile }) =
   const add = dialog.getByRole('button', { name: 'Add Social Media' });
   const rows = dialog.locator('.admin-social');
   const remove = (n: number) => dialog.getByRole('button', { name: 'Remove social media ' + n, exact: true });
+  const take = async (n: number) => {
+    await remove(n).click();
+    const confirm = dialog.getByRole('button', { name: 'Confirm removing social media ' + n, exact: true });
+    const [yes, no] = [(await confirm.boundingBox())!, (await dialog.getByRole('button', { name: 'Keep social media ' + n, exact: true }).boundingBox())!];
+    expect([no.y, no.height]).toEqual([yes.y, yes.height]);
+    await confirm.click();
+  };
   const enter = async (n: number, platform: string, url: string) => {
     await rows.nth(n).getByLabel('Platform').selectOption(platform);
     await rows.nth(n).getByLabel('Link', { exact: true }).fill(url);
@@ -388,7 +395,7 @@ test('directory entries hold several social links', async ({ page, isMobile }) =
   await expect(rows.nth(2).getByLabel('Link', { exact: true })).toBeFocused();
   await enter(2, 'Website', 'https://daybreak.example');
   await dialog.getByLabel('Short Description').fill('Small-batch coffee for early risers.');
-  await remove(2).click();
+  await take(2);
   await expect(remove(2)).toBeFocused();
   await expect(rows.nth(1).getByLabel('Platform')).toHaveValue('website');
   await expect(rows.nth(1).getByLabel('Link', { exact: true })).toHaveValue('https://daybreak.example');
@@ -399,7 +406,7 @@ test('directory entries hold several social links', async ({ page, isMobile }) =
   await link(page, 'Daybreak').click();
   await expect(rows).toHaveCount(2);
   await enter(0, 'X', 'https://x.com/changed');
-  await remove(2).click();
+  await take(2);
   await dialog.getByRole('button', { name: 'Close' }).click();
   await link(page, 'Daybreak').click();
   await expect(rows).toHaveCount(2);
@@ -454,12 +461,12 @@ test('directory entries hold several social links', async ({ page, isMobile }) =
 
   await page.goto('/admin/vendors');
   await link(page, 'Daybreak').click();
-  await remove(2).click();
-  await remove(1).click();
+  await take(2);
+  await take(1);
   await expect(add).toBeFocused();
   for (let i = 0; i < 10; i++) await add.click();
   await expect(add).toBeDisabled();
-  for (let i = 0; i < 10; i++) await remove(1).click();
+  for (let i = 0; i < 10; i++) await take(1);
   await save.click();
   await expect(dialog).toHaveCount(0);
   await link(page, 'Daybreak').click();
@@ -549,7 +556,7 @@ test('protected deep links, skeletons, history and past draft archiving', async 
   await page.getByLabel('Password', { exact: true }).fill('fixture-only');
   await button('Sign In').click();
   await verify(page);
-  await expect(page.locator('.admin-skeleton main.admin-editor')).toBeVisible();
+  await expect(page.locator('.admin-skeleton .admin-editor')).toBeVisible();
   release();
   await expect(page).toHaveURL(/\/admin\/events\/new$/);
   await page.getByLabel('Event title').fill('Old meetup');
@@ -884,7 +891,7 @@ test('an event becomes Ongoing at its start and Past at its end', async ({ page 
   await expect(badge).toHaveText('Past');
 });
 
-test('directory images are uploaded, positioned and saved', async ({ page }) => {
+test('directory images are uploaded, positioned and saved', async ({ page, isMobile }) => {
   await page.goto('/admin/vendors/new');
   await page.getByLabel('Email address').fill('editor@example.test');
   await page.getByLabel('Password', { exact: true }).fill('fixture-only');
@@ -921,7 +928,13 @@ test('directory images are uploaded, positioned and saved', async ({ page }) => 
   const box = (await frame.boundingBox())!;
   expect(box.width).toBeLessThanOrEqual(96);
   expect(Math.abs(box.width - box.height)).toBeLessThan(1);
-  expect((await area.boundingBox())!.height).toBeLessThan(140);
+  const whole = (await area.boundingBox())!;
+  expect(whole.height).toBeLessThan(140);
+  // The image is at the left edge, and the buttons end at the right one, across from its middle.
+  expect(box.x).toBeCloseTo(whole.x, 0);
+  const cross = (await button('Remove Logo').boundingBox())!;
+  expect(cross.x + cross.width).toBeCloseTo(whole.x + whole.width, 0);
+  expect(cross.y + cross.height / 2).toBeCloseTo(box.y + box.height / 2, 0);
   for (const control of [adjust, button('Remove Logo')]) {
     const place = (await control.boundingBox())!;
     expect(place.x).toBeGreaterThan(box.x + box.width);
@@ -948,6 +961,15 @@ test('directory images are uploaded, positioned and saved', async ({ page }) => 
   await page.keyboard.press('Enter');
   await expect(adjust).toHaveAttribute('aria-expanded', 'true');
   expect((await area.boundingBox())!.height).toBeLessThan(260);
+  // Zoom, the fit and Center share a line wherever they have room.
+  const line = await Promise.all([dialog.getByLabel('Zoom'), button('Fill'), button('Center')].map(async control => { const b = (await control.boundingBox())!; return b.y + b.height / 2; }));
+  if (!isMobile) expect(Math.max(...line) - Math.min(...line)).toBeLessThan(3);
+  // They are below the image and end where the buttons do.
+  const center = (await button('Center').boundingBox())!;
+  // The dialog grows, so the image has moved.
+  const now = (await frame.boundingBox())!;
+  expect(center.y).toBeGreaterThan(now.y + now.height);
+  expect(center.x + center.width).toBeCloseTo(whole.x + whole.width, 0);
   await drag();
   const dragged = await across();
   expect(dragged).toBeLessThan(50);
@@ -980,7 +1002,22 @@ test('directory images are uploaded, positioned and saved', async ({ page }) => 
   await upload('Replace Logo');
   await expect(image).toHaveCSS('object-fit', 'cover');
   await expect(image).toHaveCSS('object-position', '50% 50%');
+  // Removing asks first, in place of the other buttons.
   await button('Remove Logo').click();
+  await expect(image).toBeVisible();
+  await expect(adjust).toHaveCount(0);
+  const confirm = (await button('Confirm removing Logo').boundingBox())!;
+  const keep = (await button('Keep Logo').boundingBox())!;
+  expect(keep.x).toBeGreaterThan(confirm.x + confirm.width);
+  expect([keep.y, keep.height]).toEqual([confirm.y, confirm.height]);
+  await button('Keep Logo').click();
+  await expect(adjust).toBeVisible();
+  await expect(button('Remove Logo')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  await button('Remove Logo').click();
+  await button('Confirm removing Logo').click();
   await expect(image).toHaveCount(0);
   await expect(dialog.locator('.crop-frame')).toHaveCount(0);
   await expect(dialog.getByLabel('Upload Image')).toBeFocused();
@@ -1148,7 +1185,7 @@ test('area privacy, poster crop, event photos, templates and preview tabs',async
   await expect(name).toHaveCSS('border-top-color', 'rgb(38, 159, 255)');
   await expect(name).toHaveCSS('box-shadow', /0px 0px 0px 1px/);
   await answer(page, 'Save as Template', 'Save Template');
-  await expect(page.getByText('Template saved.')).toBeVisible();
+  await expect(page.getByText('Template saved.').first()).toBeVisible();
   await button('Exit').click();
   await page.locator('a.admin-name').click();
   await expect(page.getByLabel('Caption',{exact:true})).toHaveValue('An afternoon together');
@@ -1168,7 +1205,7 @@ test('area privacy, poster crop, event photos, templates and preview tabs',async
   await expect(page.getByLabel('Time Zone',{exact:true})).toBeVisible();
   await page.getByLabel('Template name').fill('Summer series');
   await button('Save Template').click();
-  await expect(page.getByText('Template saved.')).toBeVisible();
+  await expect(page.getByText('Template saved.').first()).toBeVisible();
   await button('Exit').click();
   await expect(page.getByText('Summer series')).toBeVisible();
   const actions = page.locator('.admin-line .admin-tools').locator('a,button');
@@ -1411,7 +1448,7 @@ test('multi-day templates keep times and fill in the days that follow', async ({
   await button('Add Activity to Day 2').click();
   await page.getByLabel('Activity', { exact: true }).fill('Breakfast');
   await button('Save Template').click();
-  await expect(page.getByText('Template saved.')).toBeVisible();
+  await expect(page.getByText('Template saved.').first()).toBeVisible();
   const id = page.url().split('/').at(-2);
   await button('Exit').click();
   const row = page.locator('.admin-line');
@@ -1588,7 +1625,7 @@ test('featured rows save swaps, show scheduled fallbacks and undo a failed chang
   await expect(titles).toHaveText(['Workshop','Panel','Coffee']);
   await page.route('**/api/admin/featured',r=>r.fulfill({status:409,json:{message:'Save failed'}}),{times:1});
   await pick(first, 'Automatic');
-  await expect(page.getByRole('region', { name: 'Featured Events' }).getByRole('alert')).toHaveText('Save failed');
+  await expect(page.locator('.admin-message').getByRole('alert')).toHaveText('Save failed');
   await expect(first).toHaveValue('Workshop (May 11, 2030)');
   await expect(titles).toHaveText(['Workshop','Panel','Coffee']);
   await pick(first, 'Picnic');
@@ -1742,19 +1779,20 @@ test('editor rows use matching move and remove buttons and tinted alerts', async
   await button('Move activity 1 down').click();
   await expect(page.getByLabel('Activity', { exact: true }).last()).toHaveValue('Check in');
 
-  // The X turns into Cancel and Confirm, in the same space.
+  // The X turns into Confirm with a gray X on its right, in the same space.
   const order = page.locator('.admin-order').first();
   const before = (await order.boundingBox())!;
   const cross = (await button('Remove activity 1').boundingBox())!;
   await button('Remove activity 1').click();
-  await expect(order.getByRole('button')).toHaveText(['', 'Confirm']);
+  await expect(order.getByRole('button')).toHaveText(['Confirm', '']);
   await expect(button('Confirm removing activity 1')).toBeFocused();
   expect(await order.boundingBox()).toEqual(before);
   const confirm = (await button('Confirm removing activity 1').boundingBox())!;
   const keep = (await button('Keep activity 1').boundingBox())!;
-  expect(confirm.x + confirm.width).toBeCloseTo(cross.x + cross.width, 0);
+  expect(keep.x).toBeCloseTo(cross.x, 0);
   expect(confirm.width).toBeGreaterThan(80);
-  expect(keep.x).toBe(before.x);
+  expect([keep.y, keep.height]).toEqual([confirm.y, confirm.height]);
+  expect(confirm.x).toBeCloseTo(before.x, 0);
   const activities = page.getByLabel('Activity', { exact: true });
   await button('Keep activity 1').click();
   await expect(button('Remove activity 1')).toBeFocused();

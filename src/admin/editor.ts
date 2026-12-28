@@ -198,6 +198,3 @@ export async function api<T = unknown>(path: string, data?: unknown, method = da
   }
   return result;
 }
-
-/** A `ref` for messages above a long list, which would otherwise appear out of sight. */
-export const reveal = (message: HTMLElement) => queueMicrotask(() => message.scrollIntoView({ block: 'nearest' }));

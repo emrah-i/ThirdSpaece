@@ -8,6 +8,7 @@ import { withSocialLinks } from '../shared/socials';
 import site from '../content/site.json';
 import type { Env } from './env';
 import { attendanceRoutes } from './attendance';
+import { settingsRoutes } from './settings';
 import { staffRoutes } from './staff';
 import { subscriberRoutes } from './subscribers';
 import { MailchimpError } from './mailchimp';
@@ -133,6 +134,7 @@ export function adminRoutes(app: FastifyInstance, env: Env) {
       staffRoutes(admin, (req, path, method, body) => request(path, access(req), method, body),
         production ? (email, name, url) => sendInvite(env, email, name, url) : undefined);
 
+      settingsRoutes(admin, (req, path, method, body) => request(path, access(req), method, body));
       subscriberRoutes(admin, env);
       socialRoutes(admin, env);
 

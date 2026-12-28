@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { createApi } from '../src/server/api';
 import { csvText } from '../src/admin/attendanceExport';
-import { fullName, guestStatus, guestSummary, profileOf, type Attendee } from '../src/shared/attendance';
+import { fullName, guestSummary, profileOf, registrationNote, type Attendee } from '../src/shared/attendance';
 import site from '../src/content/site.json';
 import { membership } from './session';
 
@@ -112,7 +112,7 @@ it('needs only a first name to add an attendee', async () => {
   expect(await add({ firstName: '  ' })).toEqual([400, 1]);
 });
 
-it('names guests from Luma’s full name when it sends no parts, and shows one status', () => {
+it('names guests from Luma’s full name when it sends no parts, and notes who isn’t a confirmed guest', () => {
   const row: Attendee = { id: 'a', luma_guest_id: 'gst-1', luma_status: 'waitlist', luma_checked_in_at: null, manual_checked_in_at: null,
     manual_added: false, imported: { displayName: ' Mary Ann Smith ', firstName: '', lastName: '', email: 'mary@example.test' }, edits: {} };
   expect(profileOf(row)).toMatchObject({ firstName: 'Mary', lastName: 'Ann Smith' });
@@ -120,9 +120,9 @@ it('names guests from Luma’s full name when it sends no parts, and shows one s
   expect(fullName(profileOf({ ...row, edits: { firstName: 'Marie' } }))).toBe('Marie Ann Smith');
   expect(fullName(profileOf({ ...row, imported: { ...row.imported, firstName: 'Mary', lastName: 'Smith' } }))).toBe('Mary Smith');
   expect(fullName(profileOf({ ...row, imported: { email: 'mary@example.test' } }))).toBe('mary@example.test');
-  expect(guestStatus(row)).toBe('Waitlisted');
-  expect(guestStatus({ ...row, luma_checked_in_at: '2030-01-01T00:00:00Z' })).toBe('Attended');
-  expect(guestStatus({ ...row, luma_guest_id: null, luma_status: null, manual_added: true })).toBe('Expected');
+  expect(registrationNote(row)).toBe('Waitlisted');
+  expect(registrationNote({ ...row, luma_checked_in_at: '2030-01-01T00:00:00Z' })).toBe('');
+  expect(registrationNote({ ...row, luma_guest_id: null, luma_status: null, manual_added: true })).toBe('');
 });
 
 it('writes CSV names containing quotes, newlines or spreadsheet formulas as literal text', () => {
