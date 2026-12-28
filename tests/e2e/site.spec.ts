@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { contrast } from './contrast';
 
+const restGlow = 'rgba(38, 159, 255, 0.35) 0px 0px 14px 0px';
 const glow = 'rgba(38, 159, 255, 0.5) 0px 0px 20px 0px';
 const strongGlow = 'rgba(38, 159, 255, 0.5) 0px 0px 22px 0px';
 
@@ -946,7 +947,7 @@ test('motion-enabled reveal leaves the page usable', async ({ page }) => {
     expect(pixelsPerSecond).toBeCloseTo(56, 0);
   }
   await expect(page.locator('.ribbon button')).toHaveCount(0);
-  expect(await discoveryBanner.evaluate(element => element.nextElementSibling?.querySelector('h2')?.textContent)).toBe('At the Heart of Third Spæce');
+  expect(await discoveryBanner.evaluate(element => element.nextElementSibling?.querySelector('h2')?.textContent)).toBe('At the Heart of Our Purpose');
   await expect(discoveryBanner.locator('.ribbon-strip')).toHaveCSS('rotate', '-1deg');
   await expect(page.locator('.ribbon-strip').last()).toHaveCSS('rotate', '1deg');
   const discoveryLink = discoveryBanner.getByRole('link');
@@ -987,8 +988,13 @@ test('blue actions and the banner keep white foregrounds and use inline icons', 
   }
   await expect(mainAction.locator('svg')).toHaveAttribute('data-icon', 'calendar-days');
   await expect(mainAction.locator('svg')).toHaveAttribute('aria-hidden', 'true');
-  // Buttons glow only when pointed at, focused or pressed.
-  await expect(mainAction).toHaveCSS('box-shadow', 'none');
+  // Blue buttons and arrows glow faintly at rest, and blue text never does.
+  await expect(mainAction).toHaveCSS('box-shadow', restGlow);
+  await expect(page.locator('.cards .event-card .button').first()).toHaveCSS('box-shadow', restGlow);
+  for (const words of ['.hero-audiences', '#values .text-space-blue', '#welcome .text-space-blue', '#newsletter-title .text-space-blue']) {
+    await expect(page.locator(words)).toHaveCSS('text-shadow', 'none');
+  }
+  await expect(page.locator('.calendar-link svg')).toHaveCSS('filter', /drop-shadow/);
   await mainAction.focus();
   await expect(mainAction).toHaveCSS('outline-width', '2px');
   await expect(mainAction).toHaveCSS('box-shadow', strongGlow);
@@ -1000,11 +1006,11 @@ test('blue actions and the banner keep white foregrounds and use inline icons', 
   for (const control of [mainAction, ...controls]) {
     await expect(control).toHaveCSS('transition-duration', '0.1s');
     await expect(control).toHaveCSS('transition-timing-function', 'ease-out');
-    // Only the banners glow all the time. The menu button is not blue and never glows.
+    // The banners glow more at rest. The menu button is not blue and never glows.
     const banners = await control.evaluate(el => el.classList.contains('ribbon-link'));
     const blue = !await control.evaluate(el => el.classList.contains('menu-toggle'));
     await control.blur();
-    await expect(control).toHaveCSS('box-shadow', banners ? glow : 'none');
+    await expect(control).toHaveCSS('box-shadow', banners ? glow : blue ? restGlow : 'none');
     await control.focus();
     await expect(control).toHaveCSS('box-shadow', blue ? strongGlow : 'none');
   }
@@ -1047,11 +1053,11 @@ test('homepage introductions, values, audiences and photo mosaic', async ({ page
   await page.goto('/');
   const intros = page.locator('.page-intro');
   await expect(intros.locator('h2')).toHaveText([
-    'Upcoming Events', 'At the Heart of Third Spæce', 'Good Company, Great Conversations', 'Frequently Asked Questions',
+    'Upcoming Events', 'At the Heart of Our Purpose', 'Good Company, Great Conversations', 'Frequently Asked Questions',
     'Stay Updated on New Events',
   ]);
   await expect(intros.locator('h2 + .lead')).toHaveCount(5);
-  await expect(intros.locator('h2 span')).toHaveText(['Events', 'Third Spæce', 'Great Conversations', 'Questions', 'New Events']);
+  await expect(intros.locator('h2 span')).toHaveText(['Events', 'Our Purpose', 'Great Conversations', 'Questions', 'New Events']);
   for (const intro of await intros.all()) {
     await expect(intro).toHaveCSS('text-align', 'center');
     await expect(intro.locator('h2 span')).toHaveCSS('color', 'rgb(38, 159, 255)');

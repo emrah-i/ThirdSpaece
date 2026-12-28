@@ -19,6 +19,7 @@ Black, grainy, softly lit backgrounds with white display type, one bright blue a
 | --- | --- | --- |
 | `--color-space-blue` | `#269fff` | The accent: primary buttons, focus fields, link underlines |
 | `--action-hover` | `#38a8ff` | Primary button hover |
+| `--glow-rest` / `--glow-icon` | faint blue, 14px / 5px | The faint glow at rest on public pages: `box-shadow` on blue buttons and badges, `filter` on blue arrows. Blue text never glows. The admin portal sets both to `none` |
 | `--glow` / `--glow-hover` | blue, 20px / 22px | `--glow` is always on for the rolling banners only. `--glow-hover` is for blue buttons, the selected location filter and banners on hover, focus and press |
 | `--color-off-white` | `#f2f2f2` | Alternate monogram backgrounds |
 | `--color-charcoal` | `#242424` | Row hover, dividers and tiles on public pages |
@@ -41,7 +42,7 @@ Black, grainy, softly lit backgrounds with white display type, one bright blue a
 - **Sizes:** `h1`/`h2` 2.625rem (2rem mobile), hero `h1` 3.75rem (2.5rem mobile), `h3` and panel headings `--card-title`, `.lead` 1.125rem (1rem mobile), controls .9375rem.
 - **Shape:** `--radius` 16px (12px mobile) for cards, photos and panels; 100px pills for buttons, filters and badges; 10–12px for fields and menus; circles for icon buttons and avatars.
 - **Spacing:** `--space` 56px (36px mobile) is the vertical section rhythm. `--header` is 64px (60px mobile). `--gutter` is mobile only (20px, 16px at 360px and below).
-- Surfaces are separated by borders and tone. Shadows are reserved for floating elements and the photo strips, and the blue glow for filled blue controls.
+- Surfaces are separated by borders and tone. Shadows are reserved for floating elements and the photo strips, and the blue glow for blue buttons, badges and arrows on public pages.
 
 ## Public layout
 
@@ -53,7 +54,7 @@ Black, grainy, softly lit backgrounds with white display type, one bright blue a
 
 ## Public components
 
-- **Primary action:** `.button`, a 44px blue pill with 24px sides and a 10px icon gap, usually with a trailing `<Icon name="arrow-right"/>`. It glows on hover, focus and press, never at rest. Disabled buttons, text links and the admin portal (which sets `--glow-hover` to `none`) don’t glow.
+- **Primary action:** `.button`, a 44px blue pill with 24px sides and a 10px icon gap, usually with a trailing `<Icon name="arrow-right"/>`. It glows faintly at rest (`--glow-rest`) and more on hover, focus and press. Disabled buttons and the admin portal (which sets the glow tokens to `none`) don’t glow. In a text link, only the blue arrow does.
 - **Disabled buttons** must look unavailable: once registration ends, Register on Luma stays the same button at 45% opacity, so the fill, text and icon fade together, with no hover change.
 - **Secondary action:** `.text-link` with the text in `<span class="link-label">` and an optional icon. The blue underline grows from the left and the icon shifts 4px on hover. Links within prose use `.inline-link`.
 - **Icons:** only through `Icon`. Import the Font Awesome glyph and register it under a semantic name in `Icon.tsx`. Icons are `aria-hidden`, so icon-only controls need an `aria-label`. Default size 18px, `currentColor`.

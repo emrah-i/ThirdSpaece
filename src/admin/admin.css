@@ -173,8 +173,8 @@
 
 /* Admin actions. The preview toolbar is rendered outside the main admin tree. */
 .admin,.preview-tools { --admin-hover:#343a44; }
-/* Only public buttons glow. */
-.admin { --glow-hover:none; }
+/* Only public pages glow. */
+.admin,.preview-tools { --glow-rest:none; --glow-icon:none; --glow-hover:none; }
 .preview-tools { --muted:#aeb6c1; }
 .admin .button .icon { width:14px; height:14px; }
 .admin .admin-destructive { background-color:var(--danger); --control-hover:var(--danger-hover); }

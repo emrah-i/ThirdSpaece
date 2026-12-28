@@ -107,7 +107,7 @@ export default function Home() {
     </section>
     <Ribbon href="/events" message="Discover Community Events, Meetups & Workshops in the DMV and PA"/>
     <section class="shell block-space text-center" data-reveal>
-      <SectionIntro title="At the Heart of" highlight="Third Spæce"
+      <SectionIntro title="At the Heart of" highlight="Our Purpose"
         lead="Third Spæce is a place beyond home, school, and work to meet people, learn, and build friendships"/>
       <h3 id="values">What We <span class="text-space-blue">Value</span></h3>
       <ul class="badges" aria-labelledby="values">

@@ -27,6 +27,9 @@
   --action-ms: 100;
   --action-duration: calc(var(--action-ms) * 1ms);
   --action-hover: #38a8ff;
+  /* Blue buttons, badges and arrows on public pages glow faintly at rest. Blue text never does. The admin portal turns both off. */
+  --glow-rest: 0 0 14px #269fff59;
+  --glow-icon: drop-shadow(0 0 5px #269fff80);
   --glow: 0 0 20px #269fff80;
   --glow-hover: 0 0 22px #269fff80;
   /* Raised surfaces and gray controls, shared by the admin portal, the contact form, profiles and menus. */
@@ -123,11 +126,12 @@ button, summary { cursor: pointer; }
   background-color: var(--control-hover);
 }
 .button, .ribbon-link { background-color: var(--color-space-blue); color: white; }
-/* Blue controls glow when pointed at, focused or pressed. Only the rolling banners glow all the time. */
+/* Blue controls glow faintly at rest and more when pointed at, focused or pressed. The rolling banners are always brighter. */
+.button:not(:disabled) { box-shadow: var(--glow-rest); }
 .ribbon-link { box-shadow: var(--glow); }
 .event-card:is(:focus-visible, :active) .button,
 :is(.button, .ribbon-link):is(:focus-visible, :active):not(:disabled) { box-shadow: var(--glow-hover); }
-.text-link .icon { color: var(--color-space-blue); }
+.text-link .icon { color: var(--color-space-blue); filter: var(--glow-icon); }
 .link-label, .inline-link {
   background: linear-gradient(var(--color-space-blue), var(--color-space-blue)) left bottom / 0% 2px no-repeat;
   transition: background-size var(--action-duration) ease-out;
@@ -311,7 +315,7 @@ details[open]:not(.closing) .faq-toggle .icon:last-child { opacity: 1; }
 
 .date-badge {
   display: block; width: 50px; border-radius: 10px; background: white; color: black;
-  font: 600 1.25rem/1.6 var(--font-sans); text-align: center; overflow: hidden;
+  font: 600 1.25rem/1.6 var(--font-sans); text-align: center; overflow: hidden; box-shadow: var(--glow-rest);
 }
 .date-badge span { display: block; background: var(--color-space-blue); color: white; font-size: .75rem; line-height: 1.85; text-transform: uppercase; letter-spacing: .06em; }
 .event-info p { display: flex; align-items: start; gap: 8px; font-size: .9375rem; margin-top: 6px; }
@@ -351,7 +355,7 @@ details[open]:not(.closing) .faq-toggle .icon:last-child { opacity: 1; }
 @media (hover: hover) {
   .location-filters button:hover { border-color: var(--color-space-blue); }
 }
-.location-filters button[aria-pressed=true] { background: var(--color-space-blue); border-color: transparent; color: white; }
+.location-filters button[aria-pressed=true] { background: var(--color-space-blue); border-color: transparent; color: white; box-shadow: var(--glow-rest); }
 .location-filters button[aria-pressed=true]:is(:hover, :focus-visible, :active) { box-shadow: var(--glow-hover); }
 .calendar { border-top: 1px solid var(--color-charcoal); }
 /* Titles fill most of the row before they wrap, instead of splitting into even lines. Phones need the whole width. */
@@ -365,7 +369,7 @@ details[open]:not(.closing) .faq-toggle .icon:last-child { opacity: 1; }
   display: block; height: 12px; border-radius: 6px;
   background: linear-gradient(100deg, #242424 35%, #343434 50%, #242424 65%) 100% 0 / 300% 100%;
 }
-.calendar-skeleton .date-badge { height: 54px; border-radius: 10px; }
+.calendar-skeleton .date-badge { height: 54px; border-radius: 10px; box-shadow: none; }
 .calendar-skeleton .event-card > span:last-child { width: 50px; }
 .calendar-skeleton .event-copy { display: grid; gap: 14px; max-width: 380px; padding-block: 6px; }
 .calendar-skeleton .event-copy span:first-child { width: 72%; height: 20px; }
@@ -379,7 +383,7 @@ details[open]:not(.closing) .faq-toggle .icon:last-child { opacity: 1; }
 .row-action {
   display: inline-flex; align-items: center; gap: 6px; color: white; font-weight: 600;
 }
-.row-action .icon { width: 14px; height: 14px; color: var(--color-space-blue); transition: translate var(--action-duration) ease-out; }
+.row-action .icon { width: 14px; height: 14px; color: var(--color-space-blue); filter: var(--glow-icon); transition: translate var(--action-duration) ease-out; }
 .calendar a.event-card:focus-visible .link-label { background-size: 100% 2px; }
 .event-actions { margin-bottom: 24px; }
 .event-actions > .event-share, .registration-bar { margin-left: auto; }
@@ -511,9 +515,9 @@ details[open]:not(.closing) .faq-toggle .icon:last-child { opacity: 1; }
 .monogram, .portrait { flex: none; width: 32px; height: 32px; border-radius: 50%; }
 .monogram {
   display: grid; place-items: center; font: 700 .8rem var(--font-display);
-  color: white; background: var(--color-space-blue);
+  color: white; background: var(--color-space-blue); box-shadow: var(--glow-rest);
 }
-.event-organizations li:nth-child(even) .monogram { background: var(--color-off-white); color: black; }
+.event-organizations li:nth-child(even) .monogram { background: var(--color-off-white); color: black; box-shadow: none; }
 .event-speakers li {
   display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 14px;
   border-top: 1px solid var(--line); margin-top: 16px; padding-top: 16px;
@@ -650,7 +654,7 @@ details[open]:not(.closing) .faq-toggle .icon:last-child { opacity: 1; }
 .inquiries .button { justify-self: end; }
 .event-archive { margin-top: 44px; }
 .event-archive h2 { margin-bottom: 16px; }
-.past-calendar .date-badge { background: #242424; color: white; }
+.past-calendar .date-badge { background: #242424; color: white; box-shadow: none; }
 .past-calendar .date-badge span { background: #303030; color: #dedede; }
 .policy, .focused { max-width: 720px; }
 .focused { margin-block: 6vh; }
@@ -873,7 +877,7 @@ textarea { resize: vertical; }
 .photo-mosaic.recap > button { grid-row:auto; }
 .lightbox p { max-width:65ch; text-align:center; overflow-wrap:anywhere; max-height:20vh; overflow:auto; }
 .opening-event .topbar::after {
-  content:''; position:absolute; inset:100% 0 auto; height:3px; background:var(--color-space-blue);
+  content:''; position:absolute; inset:100% 0 auto; height:3px; background:var(--color-space-blue); box-shadow:var(--glow-rest);
   transform-origin:left; opacity:0; animation:event-progress 3s ease-out 150ms forwards;
 }
 @keyframes event-progress { from { opacity:1; transform:scaleX(.05); } to { opacity:1; transform:scaleX(.93); } }
