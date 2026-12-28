@@ -27,6 +27,7 @@ const id = '00000000-0000-4000-8000-000000000002';
 const contact = 'a'.repeat(32);
 const session = 'ts_session=example';
 const pending = 'ts_mfa=example';
+const fresh = 'a.' + Buffer.from(JSON.stringify({ amr: [{ method: 'totp', timestamp: Math.floor(Date.now() / 1000) }] })).toString('base64url') + '.c';
 const draft = { ...newEvent(), title: 'Meetup' };
 const upcoming = { id: 'a', slug: 'meetup-a1b2c3', title: 'Meetup', location: 'Arlington, VA', url: '', description: 'Join us.',
   start: '2099-01-01T15:00:00Z', end: '2099-01-01T17:00:00Z', timeZone: 'America/New_York', allDay: false, reminders: [] };
@@ -91,6 +92,8 @@ const cases: Record<string, Case> = {
     returns: { ok: true }, refuses: [[{ cookie: '' }, 401], [{ body: { challenge: id, code: 'abc' } }, 400]] },
   'POST /api/admin/logout': { body: {}, asks: 'POST /auth/v1/logout', returns: { ok: true }, down: 200 },
   'GET /api/admin/session': { asks: 'admin_session', returns: { ok: true, session: { owner: true } }, down: 200 },
+  'POST /api/admin/session/renew': { cookie: 'ts_session=' + fresh + '; ts_refresh=again', body: {}, asks: 'POST /auth/v1/token?grant_type=refresh_token',
+    answers: { '/auth/v1/token': { access_token: 'new', refresh_token: 'next', expires_in: 3600 } }, returns: { renewed: true }, refuses: [[{ cookie: '' }, 401]] },
   'GET /api/admin/workspace': { asks: 'GET /rest/v1/admin_events', returns: { events: [], hosts: [], templates: [], featured: [] } },
 
   'POST /api/admin/events': { body: draft, asks: 'POST /rest/v1/rpc/save_event_versioned', answers: { save_event_versioned: { id: 'a', updated_at: 'now' } },

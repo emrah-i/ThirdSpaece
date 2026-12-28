@@ -33,6 +33,17 @@ const saving = (name: Area) => (req: { body?: { id?: string } }): Needs => `${na
 const area = (req: { params: { kind: string } }) => areas.find(name => name === req.params.kind);
 
 const pending = (req: FastifyRequest) => req.headers.cookie?.match(/(?:^|;\s*)ts_mfa=([\w.-]+)/)?.[1];
+const renewal = (req: FastifyRequest) => req.headers.cookie?.match(/(?:^|;\s*)ts_refresh=([\w.-]+)/)?.[1];
+/** However busy someone is, they enter a new authenticator code after this many seconds. */
+const longest = 12 * 3600;
+/** Seconds until then. Supabase keeps the time of the code in every renewed token. Call it only with a token it accepted. */
+function remaining(token: string) {
+  try {
+    const { amr } = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()) as { amr?: { method: string; timestamp: number }[] };
+    const entered = Math.max(...(amr ?? []).filter(item => item.method === 'totp').map(item => item.timestamp));
+    return Number.isFinite(entered) ? Math.floor(entered + longest - Date.now() / 1000) : 0;
+  } catch { return 0; }
+}
 type Factor = { id: string; status: string; factor_type: string; friendly_name?: string };
 const verified = (f: Factor) => f.status === 'verified';
 
@@ -73,6 +84,10 @@ export function adminRoutes(app: FastifyInstance, env: Env) {
       (production ? '; Secure' : '')
     );
   }
+
+  /** Sent only to the session routes, and gone as soon as the session itself would be. */
+  const renewalCookie = (token = '', seconds = 0) =>
+    'ts_refresh=' + token + '; Path=/api/admin/session; HttpOnly; SameSite=Strict; Max-Age=' + seconds + (production ? '; Secure' : '');
 
   // Storage policies restrict anonymous reads to files referenced by published events.
   app.get<{ Params: { file: string } }>('/api/media/:file', async (req, reply) => {
@@ -156,7 +171,7 @@ export function adminRoutes(app: FastifyInstance, env: Env) {
         const { access_token, user } = await response.json<{ access_token: string; user: { factors?: Factor[] } }>();
         if (!access_token || (await assurance(env, access_token)) !== 'aal1') return reply.code(403).send(invalid);
         const enrolled = user.factors?.some(verified) ?? false;
-        return reply.header('Set-Cookie', [cookie(), cookie(access_token, 300, true)]).send({ enrolled });
+        return reply.header('Set-Cookie', [cookie(), cookie(access_token, 300, true), renewalCookie()]).send({ enrolled });
       });
 
       // Exchanges a one-time link for a short password-only session, then hands over to authenticator setup.
@@ -241,18 +256,30 @@ export function adminRoutes(app: FastifyInstance, env: Env) {
           challenge_id: challenge, code,
         });
         if (!res.ok) return reply.code(400).send({ message: 'Invalid or expired code. Try a new code.' });
-        const { access_token, expires_in } = await res.json<{ access_token: string; expires_in: number }>();
+        const { access_token, refresh_token, expires_in } = await res.json<{ access_token: string; refresh_token?: string; expires_in: number }>();
         if (!access_token || (await assurance(env, access_token)) !== 'aal2') return reply.code(403).send(expired);
-        return reply.header('Set-Cookie', [cookie('', 0, true), cookie(access_token, expires_in)]).send({ ok: true });
+        return reply.header('Set-Cookie', [cookie('', 0, true), cookie(access_token, expires_in), renewalCookie(refresh_token, refresh_token ? expires_in : 0)]).send({ ok: true });
       });
       admin.post('/logout', open, async (req, reply) => {
-        reply.header('Set-Cookie', [cookie(), cookie('', 0, true)]);
+        reply.header('Set-Cookie', [cookie(), cookie('', 0, true), renewalCookie()]);
         const token = access(req) || pending(req);
         if (token) await request('/auth/v1/logout?scope=local', token, 'POST');
         return { ok: true };
       });
 
       admin.get('/session', needs('member'), async (req) => ({ ok: true, session: sessionOf(req) }));
+      // The portal asks for this while someone is using it, so an idle session still runs out on its own.
+      admin.post('/session/renew', needs('member'), async (req, reply) => {
+        const token = renewal(req);
+        const left = remaining(access(req)!);
+        if (!token || left <= 0) return { renewed: false };
+        const res = await request('/auth/v1/token?grant_type=refresh_token', undefined, 'POST', { refresh_token: token });
+        if (res.status >= 500) throw new Error('Renewal unavailable');
+        if (!res.ok) return { renewed: false };
+        const { access_token, refresh_token, expires_in } = await res.json<{ access_token: string; refresh_token: string; expires_in: number }>();
+        const seconds = Math.min(expires_in, left);
+        return reply.header('Set-Cookie', [cookie(access_token, seconds), renewalCookie(refresh_token, seconds)]).send({ renewed: true });
+      });
       // Creators may change their own events. The database checks which ones those are.
       const editEvents: Needs = { any: ['events.update', 'events.create'] };
       for (const action of ['archive', 'restore']) {

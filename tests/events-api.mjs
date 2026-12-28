@@ -8,6 +8,15 @@ const rows = sampleEvents().map((event, i) => ({
   ...event, slug: event.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') + '-' + suffixes[i],
 })).sort((a, b) => a.start.localeCompare(b.start));
 const sessions = new Map();
+const refreshes = new Map();
+/** Tokens for a session confirmed with a code. As in Supabase, the token itself says when that was, and renewing keeps it. */
+function grant(session) {
+  const claims = Buffer.from(JSON.stringify({ amr: [{ method: 'totp', timestamp: session.entered }] })).toString('base64url');
+  const access_token = 'a.' + claims + '.' + crypto.randomUUID(), refresh_token = crypto.randomUUID();
+  sessions.set(access_token, session);
+  refreshes.set(refresh_token, session);
+  return { access_token, refresh_token, expires_in: 3600 };
+}
 const imageFiles = new Map();
 const links = new Map();
 // Playwright runs this file with Node, so list the permissions here instead of importing TypeScript.
@@ -36,6 +45,12 @@ async function read(request) {
 createServer(async (request, response) => {
   const url = new URL(request.url, 'http://127.0.0.1');
   const json = (data) => response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(data));
+  if (url.pathname === '/auth/v1/token' && url.searchParams.get('grant_type') === 'refresh_token') {
+    const { refresh_token } = await read(request);
+    const session = refreshes.get(refresh_token);
+    refreshes.delete(refresh_token);
+    return session ? json(grant(session)) : response.writeHead(400).end('{}');
+  }
   if (url.pathname === '/auth/v1/token' && url.searchParams.get('grant_type') === 'password') {
     let body = '';
     for await (const chunk of request) body += chunk;
@@ -109,10 +124,8 @@ createServer(async (request, response) => {
       if (challenge_id !== session.challenge || code !== '012345') return response.writeHead(400).end();
       session.challenge = null;
       session.factors[0].status = 'verified';
-      const token = crypto.randomUUID();
-      sessions.set(token, { ...session, aal: 'aal2' });
       if (session.member) state.staff.find(row => row.id === session.member).ready = true;
-      return json({ access_token: token, expires_in: 3600 });
+      return json(grant({ ...session, aal: 'aal2', entered: Math.floor(Date.now() / 1000) }));
     }
     if (url.pathname.startsWith('/storage/v1/bucket')) return json({ id: 'event-media' });
     if (url.pathname.startsWith('/storage/v1/object/')) {

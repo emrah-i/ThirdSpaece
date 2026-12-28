@@ -54,6 +54,39 @@ it('checks membership and keeps session credentials in the HttpOnly cookie', asy
   expect(stub.mock.calls[1][1].headers.Authorization).toBe('Bearer example');
 });
 
+it('renews a session in use for up to 12 hours after the authenticator code', async () => {
+  const app = createApi(env);
+  const token = (hours: number, method = 'totp') => 'a.' + Buffer.from(JSON.stringify({ amr: [
+    { method, timestamp: Math.floor(Date.now() / 1000 - hours * 3600) }, { method: 'password', timestamp: Math.floor(Date.now() / 1000) }] })).toString('base64url') + '.c';
+  const renew = async (cookie: string, answer = Response.json({ access_token: 'new', refresh_token: 'next', expires_in: 3600 })) => {
+    const stub = vi.fn().mockResolvedValueOnce(membership()).mockResolvedValueOnce(answer);
+    vi.stubGlobal('fetch', stub);
+    const response = await app.inject({ method: 'POST', url: '/api/admin/session/renew', headers: { ...headers, cookie }, payload: {} });
+    return { stub, response, cookies: response.headers['set-cookie'] as string[] | undefined };
+  };
+  const { stub, response, cookies } = await renew('ts_session=' + token(1) + '; ts_refresh=old');
+  expect(response.json()).toEqual({ renewed: true });
+  expect(JSON.parse(stub.mock.calls[1][1].body)).toEqual({ refresh_token: 'old' });
+  expect(cookies).toEqual(['ts_session=new; Path=/; HttpOnly; SameSite=Strict; Max-Age=3600; Secure',
+    'ts_refresh=next; Path=/api/admin/session; HttpOnly; SameSite=Strict; Max-Age=3600; Secure']);
+
+  // The last renewal stops at the limit.
+  const late = (await renew('ts_session=' + token(11.5) + '; ts_refresh=old')).cookies!;
+  for (const cookie of late) expect(Math.abs(Number(/Max-Age=(\d+)/.exec(cookie)![1]) - 1800)).toBeLessThan(5);
+
+  // Too old, never confirmed with a code, unreadable, or nothing to renew with.
+  for (const cookie of ['ts_session=' + token(12.1) + '; ts_refresh=old', 'ts_session=' + token(1, 'other') + '; ts_refresh=old', 'ts_session=example; ts_refresh=old', 'ts_session=' + token(1)]) {
+    const refused = await renew(cookie);
+    expect(refused.response.json()).toEqual({ renewed: false });
+    expect(refused.stub).toHaveBeenCalledOnce();
+    expect(refused.cookies).toBeUndefined();
+  }
+  // A refusal leaves the current session alone.
+  const refused = await renew('ts_session=' + token(1) + '; ts_refresh=used', new Response('{}', { status: 400 }));
+  expect(refused.response.json()).toEqual({ renewed: false });
+  expect(refused.cookies).toBeUndefined();
+});
+
 it('allows incomplete drafts, validates publication and strips private input from the public location', async () => {
   const app = createApi(env);
   const draft = { ...newEvent(), title: 'Meetup', location: 'Untrusted', seed_key: 'no', locationHidden: true };

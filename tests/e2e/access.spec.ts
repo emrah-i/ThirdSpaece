@@ -360,3 +360,31 @@ test('events are published and unpublished from their menu, always after a quest
   await expect(editor.locator('.admin-options:popover-open')).toBeVisible();
   await expect(editor.locator('.admin-options:popover-open').getByText(/ublish/)).toHaveCount(0);
 });
+
+test('using the portal renews the session, and an untouched page does not', async ({ page, isMobile }) => {
+  await page.clock.install();
+  const renewals: number[] = [];
+  page.on('response', async response => { if (response.url().endsWith('/session/renew') && (await response.json()).renewed) renewals.push(response.status()); });
+  await signInAsOwner(page);
+  const token = async () => (await page.context().cookies()).find(cookie => cookie.name === 'ts_session')?.value;
+  const heading = page.locator('.admin main h1');
+  await heading.click();
+  await expect.poll(() => renewals.length).toBe(1);
+  const first = await token();
+  await heading.click();
+  await page.clock.fastForward('20:00');
+  await page.waitForTimeout(300);
+  expect(renewals).toHaveLength(1);
+  await heading.click();
+  await expect.poll(() => renewals.length).toBe(2);
+  await expect.poll(token).not.toBe(first);
+  expect(await page.evaluate(() => document.cookie)).toBe('');
+
+  // The renewed session works, and signing out ends it for good.
+  await page.reload();
+  await expect(page.locator('nav[aria-label=Administration] a').first()).toBeAttached();
+  if (isMobile) await exact(page, 'Toggle navigation').click();
+  await exact(page, 'Sign Out').click();
+  await expect(page.getByLabel('Email address')).toBeVisible();
+  expect((await page.context().cookies()).filter(cookie => cookie.name.startsWith('ts_'))).toEqual([]);
+});

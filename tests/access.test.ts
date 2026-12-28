@@ -49,7 +49,7 @@ describe('admin routes', () => {
       method: route.method as 'GET', headers, payload: route.method === 'GET' || route.method === 'DELETE' ? undefined : {},
       url: route.url.replace(':kind', 'vendors').replace(/:(id|eventId)/g, id),
     });
-    for (const route of routes.filter(r => !r.open && !/\/(session|workspace)$/.test(r.url))) {
+    for (const route of routes.filter(r => !r.open && !/\/(session|session\/renew|workspace)$/.test(r.url))) {
       const chosen = /\/(staff|roles)/.test(route.url) ? permissions : [];
       const stub = vi.fn().mockResolvedValueOnce(staff(...chosen));
       vi.stubGlobal('fetch', stub);

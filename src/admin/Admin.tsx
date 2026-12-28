@@ -1,3 +1,4 @@
+import { keepSession } from './activity';
 import { Featured } from './Promotion';
 import { EventActions } from './EventActions';
 import { EventPreview, previewListing } from './EventPreview';
@@ -439,10 +440,13 @@ function AdminPortal() {
     window.removeEventListener('pageshow', resumed);
   });
   const [signingOut, setSigningOut] = createSignal(false);
+  const renewed = keepSession(() => !!workspace() && !locked() && !signingOut());
   async function logout() {
     if (signingOut() || (guard && !await guard())) return;
     setSigningOut(true);
     try {
+      // A renewal that finishes after signing out would sign them back in.
+      await renewed();
       await api('logout', {});
       leave();
     } catch {
