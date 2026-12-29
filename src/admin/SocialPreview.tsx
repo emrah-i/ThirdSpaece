@@ -2,7 +2,7 @@ import { createEffect, createSignal, For, Match, on, onCleanup, onMount, Show, S
 import { Portal } from 'solid-js/web';
 import { Icon } from '../components/Icon';
 import {
-  captionFor, chosenNetworks, networkNames, placementFor, type Network, type SocialAccount, type SocialContent, type SocialMedia,
+  captionFor, chosenNetworks, networkNames, placementFor, repliers, type Network, type SocialAccount, type SocialContent, type SocialMedia,
 } from '../shared/social';
 
 /** The thin outlined symbols the apps use. The site's own icon set only has solid ones, so these stay here. */
@@ -16,6 +16,10 @@ const glyphs = {
   repost: 'M4 9.500 7.500 6 11 9.500M7.500 6v10.500h6M20 14.500 16.500 18 13 14.500M16.500 18V7.500h-6',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   world: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',
+  dislike: 'M16.5 13.5v-10M16.5 13.5l-4 7.5c-1.8 0-2.7-1.3-2.4-3l.6-3.5H5.5c-1.4 0-2.4-1.3-2-2.7l1.8-6.5c.3-1 1.2-1.8 2.3-1.8h12.9v10Z',
+  chart: 'M4 20v-6M9.3 20V9M14.7 20v-8M20 20V4',
+  bookmark: 'M6 3.5h12v17l-6-4.7-6 4.7Z',
+  upload: 'M12 15V3.5M7.5 8 12 3.5 16.5 8M4 14.5v6h16v-6',
   music: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
 } as const;
 const Glyph = (props: { name: keyof typeof glyphs; label?: string }) => (
@@ -110,7 +114,9 @@ const Attached = (props: { content: SocialContent; most: number }) => (
     </Show>
   </Show>
 );
-const Nothing = () => <div class="sp-gone">Add a photo or video</div>;
+const Nothing = (props: { video?: boolean }) => <div class="sp-gone">{props.video ? 'Add a video' : 'Add a photo or video'}</div>;
+const handle = (account: SocialAccount) => '@' + account.name.replace(/^@/, '');
+const hasVideo = (content: SocialContent) => content.kind === 'video' && !!content.media.length;
 
 const InstagramPost = (props: View) => (
   <article class="sp-instagram">
@@ -164,6 +170,42 @@ const Tall = (props: View & { network: Network }) => (
   </article>
 );
 
+/** Shorts show the title over the video. The description opens from a menu. */
+const YouTubeShort = (props: View) => (
+  <article class="sp-tall sp-short">
+    <Show when={hasVideo(props.content)} fallback={<Nothing video />}><Carousel items={props.content.media} video /></Show>
+    <div class="sp-side">
+      <Glyph name="like" label="Like" /><Glyph name="dislike" label="Dislike" /><Glyph name="comment" label="0" /><Glyph name="share" label="Share" />
+    </div>
+    <div class="sp-over">
+      <header><Avatar account={props.account} /><strong>{handle(props.account)}</strong><span class="sp-subscribe">Subscribe</span></header>
+      <p class="sp-title">{props.content.youtube.title || 'Add a title'}</p>
+      <Show when={props.content.youtube.paid}><small class="sp-label">Includes paid promotion</small></Show>
+    </div>
+  </article>
+);
+const YouTubeVideo = (props: View) => (
+  <article class="sp-youtube">
+    <Show when={hasVideo(props.content)} fallback={<Nothing video />}><Media item={props.content.media[0]} video /></Show>
+    <strong class="sp-title">{props.content.youtube.title || 'Add a title'}</strong>
+    <header><Avatar account={props.account} /><strong>{handle(props.account)}</strong><span class="sp-subscribe">Subscribe</span></header>
+    <div class="sp-actions"><Glyph name="like" label="0" /><Glyph name="dislike" /><Glyph name="share" label="Share" /><Glyph name="bookmark" label="Save" /></div>
+    <div class="sp-about"><strong>0 views, just now</strong><Caption text={props.caption} more="…more" /></div>
+  </article>
+);
+const XPost = (props: View) => (
+  <article class="sp-x">
+    <Avatar account={props.account} />
+    <div>
+      <header><strong>{props.account.name.replace(/^@/, '')}</strong><small>{handle(props.account)}, now</small><Glyph name="more" /></header>
+      <Caption text={props.caption} more="Show more" />
+      <Attached content={props.content} most={4} />
+      <Show when={props.content.x.replies}>{who => <small class="sp-replies">{repliers[who()]} can reply</small>}</Show>
+      <div class="sp-actions"><Glyph name="comment" label="0" /><Glyph name="repost" label="0" /><Glyph name="heart" label="0" /><Glyph name="chart" label="0" /><Glyph name="bookmark" /><Glyph name="upload" /></div>
+    </div>
+  </article>
+);
+
 export function SocialPreview(props: { content: SocialContent; accounts: SocialAccount[]; close: () => void }) {
   return <Portal><PreviewDialog {...props} /></Portal>;
 }
@@ -197,6 +239,9 @@ function PreviewDialog(props: { content: SocialContent; accounts: SocialAccount[
               <Switch fallback={<Tall {...view} network={name} />}>
                 <Match when={placementFor(props.content, name) === 'stories'}><Story {...view} network={name} /></Match>
                 <Match when={placementFor(props.content, name) === 'reels'}><Tall {...view} network={name} /></Match>
+                <Match when={placementFor(props.content, name) === 'shorts'}><YouTubeShort {...view} /></Match>
+                <Match when={name === 'youtube'}><YouTubeVideo {...view} /></Match>
+                <Match when={name === 'x'}><XPost {...view} /></Match>
                 <Match when={name === 'instagram'}><InstagramPost {...view} /></Match>
                 <Match when={name === 'facebook'}><FacebookPost {...view} /></Match>
                 <Match when={name === 'linkedin'}><LinkedInPost {...view} /></Match>

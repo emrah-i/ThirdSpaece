@@ -548,29 +548,40 @@ test('responsive navigation, escape and join link', async ({ page }) => {
   for (const [name, handle, href] of [
     ['Instagram', '@thirdspaece', 'https://www.instagram.com/thirdspaece/'],
     ['TikTok', '@thirdspaece', 'https://www.tiktok.com/@thirdspaece'],
+    ['YouTube', '@thirdspaece', 'https://www.youtube.com/@thirdspaece'],
+    ['X', '@thirdspaece', 'https://x.com/thirdspaece'],
     ['Facebook', 'Third Spæce', 'https://www.facebook.com/people/Third-Spæce/61597466467659/'],
     ['LinkedIn', 'Third Spæce', 'https://www.linkedin.com/company/third-spaece/'],
   ]) {
-    const link = socials.getByRole('link', {name});
+    const link = socials.getByRole('link', {name: `${name} ${handle}`, exact: true});
     await expect(link).toHaveAttribute('href', href);
     await expect(link).toHaveAttribute('target', '_blank');
     await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
-    await expect(link).toHaveText(handle);
-    const icon = (await link.locator('svg').boundingBox())!;
-    const label = (await link.locator('span').boundingBox())!;
-    expect(Math.abs(icon.y + icon.height / 2 - label.y - label.height / 2)).toBeLessThan(1);
     await link.focus();
-    await expect(link.locator('span')).toHaveCSS('background-image', 'none');
-    await expect(link.locator('span')).toHaveCSS('text-decoration-line', 'none');
     await expect(link.locator('svg')).toHaveCSS('fill', 'rgb(38, 159, 255)');
-    await expect(link.locator('span')).toHaveCSS('color', 'rgb(38, 159, 255)');
   }
   if (await page.evaluate(() => matchMedia('(hover: hover)').matches)) {
     const instagram = socials.getByRole('link', {name: 'Instagram'});
     await instagram.hover();
     await expect(instagram).toHaveCSS('color', 'rgb(38, 159, 255)');
-    await expect(instagram.locator('span')).toHaveCSS('background-image', 'none');
   }
+  // One row per name: only the icons are links, and the name beside them is plain text.
+  const rows = socials.locator('> div');
+  await expect(rows).toHaveText(['@thirdspaece', 'Third Spæce']);
+  await expect(socials.locator('a span')).toHaveCount(0);
+  for (const [index, count] of [4, 2].entries()) {
+    const row = rows.nth(index);
+    await expect(row.getByRole('link')).toHaveCount(count);
+    const label = (await row.locator('span').boundingBox())!;
+    for (const link of await row.getByRole('link').all()) {
+      const box = (await link.boundingBox())!;
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+      expect(Math.abs(box.y + box.height / 2 - label.y - label.height / 2)).toBeLessThan(1);
+      expect(box.x + box.width).toBeLessThanOrEqual(label.x);
+    }
+  }
+  const [upper, lower] = await Promise.all([0, 1].map(async index => (await rows.nth(index).locator('svg').first().boundingBox())!));
+  expect(Math.abs(lower.y - upper.y - 34)).toBeLessThan(1);
   const socialBox = (await socials.boundingBox())!;
   const footerBox = (await footer.boundingBox())!;
   expect(Math.abs(socialBox.x + socialBox.width / 2 - footerBox.x - footerBox.width / 2)).toBeLessThan(1);

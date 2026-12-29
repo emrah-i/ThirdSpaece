@@ -101,7 +101,8 @@ function AccountsDialog(props: { accounts: SocialAccount[]; close: () => void; r
       </div>
       <Show when={error()}><p role="alert">{error()}</p></Show>
       <Show when={link()}>{current => <p role="status">Sign in to {networkNames[current().network]} in the new tab, then come back and refresh.
-        {current().network === 'facebook' ? ' Choose your Page, not your personal profile.' : current().network === 'instagram' ? ' The account must be a Business or Creator account.' : ''}</p>}</Show>
+        {current().network === 'facebook' ? ' Choose your Page, not your personal profile.' : current().network === 'instagram' ? ' The account must be a Business or Creator account.'
+          : current().network === 'youtube' ? ' Choose the Third Spæce channel, not a personal one.' : ''}</p>}</Show>
       <div class="admin-dialog-actions"><button class="admin-secondary" onClick={props.refresh}><Icon name="sync" />Refresh</button></div>
     </AdminDialog>
   );

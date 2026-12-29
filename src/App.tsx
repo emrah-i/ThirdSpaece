@@ -9,6 +9,8 @@ import { EventDetails } from './components/EventDetails';
 
 const nav = [['/events', 'Events'], ['/about', 'About'], ['/contact', 'Contact']] as const;
 const socialIcons = Object.keys(site.socials) as (keyof typeof site.socials)[];
+/** One footer row per name, holding every network that uses it. */
+const socialHandles = [...new Set(Object.values(site.socials).map(social => social.handle))];
 
 function Header(props: { path: Route }) {
   const [open, setOpen] = createSignal(false);
@@ -52,12 +54,12 @@ function Footer() {
         </picture>
       </a>
       <nav class="footer-socials" aria-label="Social Media">
-        <For each={socialIcons}>{icon => {
-          const social = site.socials[icon];
-          return <a href={social.url} target="_blank" rel="noopener noreferrer" aria-label={social.label + ' ' + social.handle}>
-            <Icon name={icon}/><span>{social.handle}</span>
-          </a>;
-        }}</For>
+        <For each={socialHandles}>{handle => <div>
+          <For each={socialIcons.filter(icon => site.socials[icon].handle === handle)}>{icon =>
+            <a href={site.socials[icon].url} target="_blank" rel="noopener noreferrer" aria-label={site.socials[icon].label + ' ' + handle}><Icon name={icon}/></a>
+          }</For>
+          <span>{handle}</span>
+        </div>}</For>
       </nav>
       <a class="footer-email" href={'mailto:' + site.email}><span class="link-label">{site.email}</span></a>
     </div>

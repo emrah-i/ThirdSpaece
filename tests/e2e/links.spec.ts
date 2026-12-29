@@ -4,7 +4,7 @@ import site from '../../src/content/site.json' with { type: 'json' };
 import { pages as sitePages } from '../../src/shared/pages';
 import { brokenImages, portal, visit } from './helpers';
 
-const social = (host: string) => /(^|\.)(instagram|tiktok|facebook|linkedin)\.com$/.test(host);
+const social = (host: string) => /(^|\.)(instagram|tiktok|youtube|x|facebook|linkedin)\.com$/.test(host);
 /** Either word keeps the other site from controlling this page. */
 const safe = /noopener|noreferrer/;
 const publicPages = ['/', '/events', '/about', '/contact', '/privacy', '/terms', '/confirm', '/qr-code', '/unknown-page'];
@@ -51,7 +51,7 @@ test('social links are the ones in site.json on every page', async ({ page, brow
   test.skip(browserName !== 'chromium' || isMobile, 'Links are the same in every browser.');
   // These sites block automated visits, so the addresses are compared and never opened.
   const expected = Object.values(site.socials).map(({ url }) => new URL(url).href);
-  expect(Object.keys(site.socials)).toEqual(['instagram', 'tiktok', 'facebook', 'linkedin']);
+  expect(Object.keys(site.socials)).toEqual(['instagram', 'tiktok', 'youtube', 'x', 'facebook', 'linkedin']);
   for (const { url } of Object.values(site.socials)) expect(social(new URL(url).hostname), url).toBe(true);
   for (const path of publicPages) {
     await visit(page, path);

@@ -7,9 +7,9 @@ import type { Workspace } from '../shared/admin';
 import { eventUrl } from '../shared/events';
 import { can } from '../shared/permissions';
 import {
-  audiences, captionFor, captionLimit, chosenNetworks, draftProblems, isEditable, limits, nameList, networkNames, networks, newContent,
-  placementFor, placementNames, placements, problems, socialZone, titleLimit,
-  type Network, type SocialAccount, type SocialPost, type SocialSave,
+  audiences, captionFor, captionLength, captionLimit, chosenNetworks, draftProblems, isEditable, isShort, limits, nameList, networkNames, networks, newContent,
+  placementFor, placementName, placements, problems, repliers, socialZone, titleLimit, videoTitleLimit, viewers,
+  type Network, type SocialAccount, type SocialPost, type SocialSave, type VideoShape,
 } from '../shared/social';
 import { AdminDialog, confirmAction } from './Dialog';
 import { api, eventDates, instant, localTime, publicationTime } from './editor';
@@ -74,6 +74,9 @@ export function SocialEditor(props: {
   const [notice, setNotice] = createSignal('');
   const [progress, setProgress] = createSignal('');
   const [mediaError, setMediaError] = createSignal('');
+  const [measured, setMeasured] = createSignal<VideoShape & { src: string }>();
+  /** Missing until the browser has read the video, or when it can’t play this kind. */
+  const shape = () => content.kind === 'video' && content.media[0]?.src === measured()?.src ? measured() : undefined;
   const [scheduling, setScheduling] = createSignal(false);
   const [date, setDate] = createSignal('');
   const snapshot = createMemo(() => JSON.stringify(content));
@@ -116,6 +119,7 @@ export function SocialEditor(props: {
     if (!event) return;
     const link = eventUrl(event.slug || event.id!);
     set({ caption: [event.title, eventDates(event), event.summary, 'Details and registration: ' + link].filter(Boolean).join('\n\n') });
+    set('youtube', 'title', event.title.replace(/[<>]/g, '').slice(0, videoTitleLimit));
     setSaved('');
     setReady(true);
     try {
@@ -193,7 +197,7 @@ export function SocialEditor(props: {
     setNotice('');
     setError('');
     if (progress()) { setError('Wait for the upload to finish.'); return false; }
-    const [first] = draft ? draftProblems(content) : problems(content, chosen());
+    const [first] = draft ? draftProblems(content) : problems(content, chosen(), shape());
     const away = draft ? undefined : accounts().find(a => content.accounts.includes(a.id) && !a.connected);
     if (first) setError((first.network ? networkNames[first.network] + ': ' : '') + first.text);
     else if (away) setError(networkNames[away.network] + ' needs to be reconnected before posting.');
@@ -253,14 +257,14 @@ export function SocialEditor(props: {
     <label class="admin-check"><input type="checkbox" checked={check.checked} onChange={e => check.change(e.currentTarget.checked)} />{check.label}</label>
   );
   function Count(count: { network: Network }) {
-    const length = () => captionFor(content, count.network).length;
+    const length = () => captionLength(count.network, captionFor(content, count.network));
     const max = () => captionLimit(count.network, content.kind);
     return <small class="social-count" classList={{ 'social-over': length() > max() }}>{length().toLocaleString('en-US')} of {max().toLocaleString('en-US')} characters</small>;
   }
   function Options(section: { network: Network }) {
     const name = networkNames[section.network];
     const custom = () => content.custom[section.network] !== undefined;
-    const found = () => problems(content, [section.network]).filter(p => p.network === section.network);
+    const found = () => problems(content, [section.network], shape()).filter(p => p.network === section.network);
     const formats = () => placements(section.network, content.kind);
     const placed = () => placementFor(content, section.network);
     return (
@@ -283,8 +287,11 @@ export function SocialEditor(props: {
           <div class="admin-switch" role="group" aria-label={name + ' format'}>
             <For each={formats()}>{format => (
               <button type="button" aria-pressed={placed() === format}
-                onClick={() => { if (section.network === 'instagram' || section.network === 'facebook') set(section.network, 'placement', format); }}>
-                {placementNames[format]}
+                onClick={() => {
+                  if (section.network === 'youtube') { if (format === 'shorts' || format === 'timeline') set('youtube', 'placement', format); }
+                  else if (format !== 'shorts' && (section.network === 'instagram' || section.network === 'facebook')) set(section.network, 'placement', format);
+                }}>
+                {placementName(section.network, format)}
               </button>
             )}</For>
           </div>
@@ -326,6 +333,39 @@ export function SocialEditor(props: {
           <p>By posting, you agree to TikTok’s <Show when={content.tiktok.paid}><a class="admin-link social-legal" href="https://www.tiktok.com/legal/page/global/bc-policy/en" target="_blank" rel="noopener noreferrer">Branded Content Policy</a> and </Show>
             <a class="admin-link social-legal" href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noopener noreferrer">Music Usage Confirmation</a>.</p>
         </Show>
+        <Show when={section.network === 'youtube'}>
+          <p>{placed() === 'shorts' ? 'Shorts are vertical or square and last up to 3 minutes.'
+            : shape() && isShort(shape()!) ? 'YouTube will show this as a Short, because it’s vertical or square and lasts up to 3 minutes.'
+            : 'Regular videos are wider than they are tall, or longer than 3 minutes.'}</p>
+          <div class="admin-grid">
+            <label>Title
+              <input maxlength={videoTitleLimit} placeholder="Coffee and Conversation" value={content.youtube.title} onInput={e => set('youtube', 'title', e.currentTarget.value)} />
+            </label>
+            <label>Who Can Watch
+              <select onChange={e => set('youtube', 'audience', e.currentTarget.value as keyof typeof viewers)}>
+                <For each={Object.entries(viewers)}>{([value, label]) => <option value={value} selected={content.youtube.audience === value}>{label}</option>}</For>
+              </select>
+            </label>
+          </div>
+          <div class="social-checks" role="group" aria-label="YouTube settings">
+            <Check label="Made for Kids" checked={content.youtube.kids} change={on => set('youtube', 'kids', on)} />
+            <Check label="Paid Promotion" checked={content.youtube.paid} change={on => set('youtube', 'paid', on)} />
+            <Check label="Made with AI" checked={content.youtube.ai} change={on => set('youtube', 'ai', on)} />
+          </div>
+        </Show>
+        <Show when={section.network === 'x'}>
+          <div class="admin-grid">
+            <label>Who Can Reply
+              <select onChange={e => set('x', 'replies', e.currentTarget.value as keyof typeof repliers)}>
+                <For each={Object.entries(repliers)}>{([value, label]) => <option value={value} selected={content.x.replies === value}>{label}</option>}</For>
+              </select>
+            </label>
+          </div>
+          <div class="social-checks" role="group" aria-label="X settings">
+            <Check label="Paid Partnership" checked={content.x.paid} change={on => set('x', 'paid', on)} />
+            <Check label="Made with AI" checked={content.x.ai} change={on => set('x', 'ai', on)} />
+          </div>
+        </Show>
         <For each={found()}>{problem => <p class="admin-missing">{problem.text}</p>}</For>
       </section>
     );
@@ -361,7 +401,7 @@ export function SocialEditor(props: {
           </section>
           <section>
             <h2>Photos or Video</h2>
-            <p>Add up to {mostPhotos} photos or one MP4 or MOV video. Instagram and TikTok need at least one.</p>
+            <p>Add up to {mostPhotos} photos or one MP4 or MOV video. Instagram and TikTok need at least one, and YouTube needs a video.</p>
             <label class="admin-secondary upload" aria-busy={!!progress()}>
               <Icon name="camera" /> {progress() || 'Add Photos or Video'}
               <input type="file" multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime" disabled={!!progress() || (content.kind === 'video' && !!content.media.length)}
@@ -376,7 +416,10 @@ export function SocialEditor(props: {
                     <span class="admin-person-number">{i + 1}</span>
                     <div>
                       <Show when={content.kind === 'video'} fallback={<img class="admin-thumb" src={item().src} alt={item().alt} />}>
-                        <video class="admin-thumb" src={item().src} muted preload="metadata" />
+                        <video class="admin-thumb" src={item().src} muted preload="metadata" onLoadedMetadata={e => {
+                          const { videoWidth: width, videoHeight: height, duration: seconds } = e.currentTarget;
+                          if (width && height) setMeasured({ src: item().src, width, height, seconds });
+                        }} />
                       </Show>
                       <div class="photo-text"><Show when={content.kind === 'photos'} fallback={<div>Video</div>}><div>
                         <span aria-hidden="true">Alt</span>
@@ -400,7 +443,7 @@ export function SocialEditor(props: {
             <label>Shared Description
               <textarea rows="7" placeholder="Tell people what’s happening…" value={content.caption} onInput={e => set('caption', e.currentTarget.value)} />
             </label>
-            <small class="social-hint">Every network uses this unless you customize it below. Links can’t be tapped in Instagram or TikTok descriptions.</small>
+            <small class="social-hint">Every network uses this unless you customize it below. Links can’t be tapped in Instagram, TikTok or YouTube Shorts descriptions. X allows {captionLimit('x', 'none')} characters.</small>
           </section>
           <For each={chosen()}>{network => <Options network={network} />}</For>
           <Message tone="success" text={notice()} close={() => setNotice('')} />

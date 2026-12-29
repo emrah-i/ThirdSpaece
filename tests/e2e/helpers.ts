@@ -17,7 +17,7 @@ export async function choose(page: Page, name: string, action: string) {
 
 /** Every Post for Me and Mailchimp request is answered here, so none can reach the real services. */
 async function stubServices(page: Page) {
-  const accounts = (['instagram', 'facebook', 'linkedin', 'tiktok'] as const).map(network => ({ id: 'spc_' + network, network, name: 'thirdspaece', photo: null, connected: network !== 'linkedin' }));
+  const accounts = (['instagram', 'facebook', 'linkedin', 'tiktok', 'youtube', 'x'] as const).map(network => ({ id: 'spc_' + network, network, name: 'thirdspaece', photo: null, connected: network !== 'linkedin' }));
   const post = (id: string, status: string, caption: string, more = {}) => ({ id, version: 'v1', key: '11111111-1111-4111-8111-111111111111', retried: false, status,
     at: null, results: [], content: { ...newContent(), accounts: ['spc_instagram'], caption, kind: 'photos', media: [{ src: '/api/admin/social/media?url=1', alt: 'Friends at a café' }] }, ...more });
   const posts = [

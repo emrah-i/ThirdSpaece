@@ -32,7 +32,7 @@ async function mock(page: Page, permissions?: string[]) {
   await page.route(/\/api\/admin\/social/, async route => {
     const request = route.request();
     const path = new URL(request.url()).pathname.replace('/api/admin/social', '');
-    if (path === '/accounts') return route.fulfill({ json: [account('instagram'), account('facebook'), account('linkedin'), account('tiktok')] });
+    if (path === '/accounts') return route.fulfill({ json: [account('instagram'), account('facebook'), account('linkedin'), account('tiktok'), account('youtube'), account('x')] });
     if (path === '/accounts/connect') return route.fulfill({ json: { url: 'https://example.test/sign-in' } });
     if (path === '/feed') return route.fulfill({ json: { failed: [], short: [], items: [
       { id: '1', account: 'spc_instagram', network: 'instagram', post: 'sp_mixed', url: '', caption: '', at: '2026-12-01T17:00:00Z', thumbnail: null, metrics: { likes: 1200, comments: 4 } },
@@ -173,6 +173,54 @@ test('writes, customizes, previews and schedules a post, then edits and cancels 
   expect(errors).toEqual([]);
 });
 
+test('writes a YouTube Short and an X post, and checks the video’s shape', async ({ page }) => {
+  const { sent, errors } = await open(page, '/admin/social/new');
+  for (const name of ['YouTube', 'X']) await page.getByRole('checkbox', { name: new RegExp('^' + name + ' ') }).check();
+  await page.getByLabel('Shared Description').fill('Join us 👋 https://thirdspaece.com/events/coffee-and-conversation');
+  const youtube = page.getByRole('region', { name: 'YouTube options' });
+  const x = page.getByRole('region', { name: 'X options' });
+  await expect(x).toContainText('34 of 280 characters');
+  await expect(youtube).toContainText('Add a video. YouTube doesn’t take photos.');
+  await expect(button(page, 'Short')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('.upload input').setInputFiles({ name: 'clip.mp4', mimeType: 'video/mp4', buffer: Buffer.from('video') });
+  await expect(page.getByRole('group', { name: 'Video', exact: true })).toBeVisible();
+  // No browser here can play every format, so the thumbnail reports the size it would have read.
+  const measure = (width: number, height: number, seconds: number) => page.locator('video.admin-thumb').evaluate((video, [videoWidth, videoHeight, duration]) => {
+    for (const [name, value] of Object.entries({ videoWidth, videoHeight, duration })) Object.defineProperty(video, name, { value, configurable: true });
+    video.dispatchEvent(new Event('loadedmetadata'));
+  }, [width, height, seconds]);
+  await measure(1920, 1080, 30);
+  await expect(youtube).toContainText('Shorts are vertical or square.');
+  await youtube.getByLabel('Title').fill('Coffee Night');
+  await button(page, 'Publish').click();
+  await expect(page.getByRole('alert')).toHaveText('YouTube: Shorts are vertical or square. Choose Video or add a taller one.');
+  await youtube.getByRole('button', { name: 'Video', exact: true }).click();
+  await expect(youtube.locator('.admin-missing')).toHaveCount(0);
+  await measure(1080, 1920, 30);
+  await expect(youtube).toContainText('YouTube will show this as a Short');
+  await page.getByRole('link', { name: 'Preview' }).click();
+  await expect(preview(page).locator('.sp-youtube .sp-title')).toHaveText('Coffee Night');
+  await page.keyboard.press('Escape');
+  await button(page, 'Short').click();
+  await youtube.getByLabel('Who Can Watch').selectOption('unlisted');
+  await x.getByLabel('Who Can Reply').selectOption('verified');
+  expect(await fits(page)).toBe(true);
+  await page.getByRole('link', { name: 'Preview' }).click();
+  await expect(preview(page).locator('.sp-short .sp-title')).toHaveText('Coffee Night');
+  await button(page, 'X').click();
+  await expect(preview(page).locator('.sp-x')).toContainText('Verified Accounts can reply');
+  expect(await preview(page).evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth)).toBe(true);
+  await page.keyboard.press('Escape');
+  await button(page, 'Save Draft').click();
+  await expect(page.getByText('Draft saved.')).toBeVisible();
+  expect(sent[0]).toMatchObject({ intent: 'draft', content: { kind: 'video', accounts: ['spc_youtube', 'spc_x'],
+    youtube: { placement: 'shorts', title: 'Coffee Night', audience: 'unlisted', kids: false }, x: { replies: 'verified' } } });
+  await page.reload();
+  await expect(youtube.getByLabel('Title')).toHaveValue('Coffee Night');
+  await expect(youtube.getByLabel('Who Can Watch')).toHaveValue('unlisted');
+  expect(errors).toEqual([]);
+});
+
 test('saves drafts, guards unsaved changes and asks before publishing or deleting', async ({ page }) => {
   const { sent } = await open(page, '/admin/social/new');
   await page.getByRole('checkbox', { name: /^LinkedIn/ }).check();
@@ -216,6 +264,8 @@ test('starts a post from an event with its poster and link', async ({ page }) =>
   await page.locator('.admin-options:popover-open').getByText('Create Social Post', { exact: true }).click();
   await expect(page.getByLabel('Shared Description')).toHaveValue(/Coffee and Conversation[\s\S]+Meet someone new\.[\s\S]+\/events\/0123456789abcdef/);
   await expect(page.getByRole('group', { name: 'Photo 1' }).getByLabel('Alternative Text')).toHaveValue('Poster for Coffee and Conversation', { timeout: 15000 });
+  await page.getByRole('checkbox', { name: /^YouTube/ }).check();
+  await expect(page.getByRole('region', { name: 'YouTube options' }).getByLabel('Title')).toHaveValue('Coffee and Conversation');
   expect(sent).toEqual([]);
   expect(errors).toEqual([]);
 });
@@ -295,7 +345,7 @@ test('analytics compares periods, filters by network and shows the best posts', 
   await expect(page.locator('.social-top .social-name')).toHaveText(['Post three', 'Post one']);
   await expect(page.locator('.social-top .social-name').first()).toHaveAttribute('href', 'https://example.test/three');
   const table = page.getByRole('region', { name: 'By Network' }).getByRole('table');
-  await expect(table.getByRole('row')).toHaveText([/^NetworkPosts/, /Instagram11,00010010%/, /Facebook11,000505%/, /LinkedIn1–0–/, /TikTok112,0003002\.5%/]);
+  await expect(table.getByRole('row')).toHaveText([/^NetworkPosts/, /Instagram11,00010010%/, /Facebook11,000505%/, /LinkedIn1–0–/, /TikTok112,0003002\.5%/, /YouTube0–––/, /X0–––/]);
   const best = page.getByRole('region', { name: 'Best Day to Post' });
   await expect(best).toContainText('12,000 views per post, based on 1 post');
   await expect(best.getByRole('listitem')).toHaveCount(7);

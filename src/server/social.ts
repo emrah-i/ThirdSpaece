@@ -23,14 +23,14 @@ type RemotePost = {
 type RemoteResult = { post_id: string; social_account_id: string; success: boolean; error: unknown; platform_data: { url?: string } | null };
 type RemoteItem = {
   platform: string; platform_post_id: string; social_post_id?: string | null; platform_url: string; caption: string | null;
-  posted_at?: string | null; media: RemoteMedia[] | RemoteMedia[][] | null; metrics?: Record<string, unknown> | null;
+  posted_at?: string | null; platform_data?: { title?: unknown } | null; media: RemoteMedia[] | RemoteMedia[][] | null; metrics?: Record<string, unknown> | null;
 };
 type List<T> = { data: T[]; meta: { total?: number } };
 type Feed = { data: RemoteItem[]; meta: { cursor?: string; next?: string | null; has_more?: boolean } };
 
 const pageSize = 100;
-/** For each account. Four accounts stay under the forty requests allowed each minute. */
-const feedPages = 8;
+/** For each account. Six accounts stay under the forty requests allowed each minute. */
+const feedPages = 6;
 const uploadTypes = ['image/jpeg', 'video/mp4', 'video/quicktime'] as const;
 const idParam = z.object({ id: z.string().regex(/^[\w-]{1,100}$/) });
 
@@ -44,6 +44,8 @@ function readName(name: string | null) {
   const [, key, event, kind] = /^ts\.([a-f0-9-]{36}(?:~r)*)\.([\w-]+)\.(photos|video|none)$/.exec(name ?? '') ?? [];
   return { key: key ?? '', event: event && event !== '-' ? event : undefined, kind: kind as MediaKind | undefined };
 }
+
+const shortTag = 'Shorts';
 
 function toRemote(env: Env, save: SocialSave, key: string, chosen: Network[]) {
   const { content } = save;
@@ -64,6 +66,20 @@ function toRemote(env: Env, save: SocialSave, key: string, chosen: Network[]) {
       disclose_branded_content: content.tiktok.paid,
       is_ai_generated: content.tiktok.ai,
     }),
+    ...(network === 'youtube' && {
+      title: content.youtube.title.trim(),
+      privacy_status: content.youtube.audience,
+      made_for_kids: content.youtube.kids,
+      has_paid_product_placement: content.youtube.paid,
+      contains_synthetic_media: content.youtube.ai,
+      // YouTube decides what is a Short from the video itself. The tag remembers the choice for the editor.
+      tags: content.youtube.placement === 'shorts' ? [shortTag] : [],
+    }),
+    ...(network === 'x' && {
+      reply_settings: content.x.replies || null,
+      paid_partnership: content.x.paid,
+      made_with_ai: content.x.ai,
+    }),
   });
   // An update replaces everything, and one without a time or draft flag goes out at once. Always send every field.
   return {
@@ -79,14 +95,14 @@ function toRemote(env: Env, save: SocialSave, key: string, chosen: Network[]) {
 
 function toContent(env: Env, post: RemotePost): SocialContent {
   const content = newContent();
-  const { instagram, facebook, tiktok } = post.platform_configurations ?? {};
+  const { instagram, facebook, tiktok, youtube, x } = post.platform_configurations ?? {};
   const media = post.media ?? [];
   for (const network of networks) {
     const caption = post.platform_configurations?.[network]?.caption;
     if (typeof caption === 'string') content.custom[network] = caption;
   }
   const placed = (config?: RemoteConfig | null) =>
-    ['timeline', 'reels', 'stories'].includes(String(config?.placement)) ? config!.placement as Placement : 'timeline';
+    ['timeline', 'reels', 'stories'].includes(String(config?.placement)) ? config!.placement as Exclude<Placement, 'shorts'> : 'timeline';
   return {
     ...content,
     accounts: post.social_accounts.map(({ id }) => id),
@@ -103,6 +119,18 @@ function toContent(env: Env, post: RemotePost): SocialContent {
       music: tiktok?.auto_add_music === true, ownBrand: tiktok?.disclose_your_brand === true,
       paid: tiktok?.disclose_branded_content === true, ai: tiktok?.is_ai_generated === true,
     },
+    youtube: {
+      placement: !youtube || (Array.isArray(youtube.tags) && youtube.tags.includes(shortTag)) ? 'shorts' : 'timeline',
+      title: typeof youtube?.title === 'string' ? youtube.title : '',
+      audience: ['public', 'unlisted', 'private'].includes(String(youtube?.privacy_status))
+        ? youtube!.privacy_status as SocialContent['youtube']['audience'] : 'public',
+      kids: youtube?.made_for_kids === true, paid: youtube?.has_paid_product_placement === true, ai: youtube?.contains_synthetic_media === true,
+    },
+    x: {
+      replies: ['following', 'mentionedUsers', 'verified'].includes(String(x?.reply_settings))
+        ? x!.reply_settings as SocialContent['x']['replies'] : '',
+      paid: x?.paid_partnership === true, ai: x?.made_with_ai === true,
+    },
   };
 }
 
@@ -110,15 +138,17 @@ const errorText = (error: unknown) => (typeof error === 'string' ? error
   : error && typeof error === 'object' && 'message' in error ? String(error.message) : '').slice(0, 300) || 'No reason was given.';
 const webUrl = (url: unknown) => typeof url === 'string' && /^https:\/\//i.test(url) ? url : '';
 
-/** Each network names its totals differently. Facebook’s and LinkedIn’s video views leave out short ones, so the wider count comes first. */
+/** Each network names its totals differently. Facebook’s and LinkedIn’s video views leave out short ones, so the wider count comes first. X keeps its totals one level down. */
 export function metricsOf(metrics: Record<string, unknown> | null | undefined): Metrics {
-  const first = (...names: string[]) => names.map(name => metrics?.[name]).find(value => typeof value === 'number') as number | undefined;
+  const all: Record<string, unknown> = { ...metrics, ...(metrics?.public_metrics as Record<string, unknown> | undefined) };
+  const first = (...names: string[]) => names.map(name => all[name]).find(value => typeof value === 'number') as number | undefined;
+  const reposts = first('retweet_count');
   return {
     likes: first('likes', 'like_count', 'likeCount', 'reactions_total'),
-    comments: first('comments', 'comment_count', 'commentCount'),
-    shares: first('shares', 'share_count', 'shareCount'),
-    saves: first('saved'),
-    views: first('views', 'view_count', 'media_views', 'video_views', 'impressionCount', 'videoView'),
+    comments: first('comments', 'comment_count', 'commentCount', 'reply_count'),
+    shares: reposts === undefined ? first('shares', 'share_count', 'shareCount') : reposts + (first('quote_count') ?? 0),
+    saves: first('saved', 'bookmark_count'),
+    views: first('views', 'view_count', 'media_views', 'video_views', 'impressionCount', 'impression_count', 'videoView'),
   };
 }
 
@@ -235,7 +265,7 @@ export function socialRoutes(admin: FastifyInstance, env: Env) {
           const [media] = (row.media ?? []).flat();
           const picture = webUrl(media?.thumbnail_url) || webUrl(media?.url);
           return { id: row.platform_post_id, account: id, network, post: row.social_post_id ?? null, url: webUrl(row.platform_url),
-            caption: row.caption ?? '', at: row.posted_at ?? null, thumbnail: picture ? signedMedia(env, picture) : null, metrics: metricsOf(row.metrics) };
+            caption: row.caption || (typeof row.platform_data?.title === 'string' ? row.platform_data.title : ''), at: row.posted_at ?? null, thumbnail: picture ? signedMedia(env, picture) : null, metrics: metricsOf(row.metrics) };
         }));
       } catch { failed.push(id); }
     }

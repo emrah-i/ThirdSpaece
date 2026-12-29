@@ -87,13 +87,15 @@ For an existing project, apply `20261225180000_subscriber_permissions.sql` befor
 
 ### Social posts
 
-Open **Social Media** (`/admin/social`) to write a post once and send it to Instagram, Facebook, LinkedIn and TikTok through [Post for Me](https://www.postforme.dev). Post for Me is the only record: nothing is copied to Supabase. **A local Worker with the real key publishes real posts.**
+Open **Social Media** (`/admin/social`) to write a post once and send it to Instagram, Facebook, LinkedIn, TikTok, YouTube and X through [Post for Me](https://www.postforme.dev). Post for Me is the only record: nothing is copied to Supabase. **A local Worker with the real key publishes real posts.**
 
 - **Create Social Post** in a published event’s menu starts a post with its poster, date and link.
 - The dashboard counts scheduled posts and posts from the last 30 days, and lists the next five and the last five. It also shows views, engagement and engagement rate for the last 30 days. Its events never wait for Post for Me. People without Social access see counts of drafts and past events instead.
 - **Analytics** (`/admin/social/analytics`) covers the last 7, 30 or 90 days, for all networks or one: views, engagement, engagement rate and posts published, each compared with the same number of days before, plus a chart, a table by network and the top posts. The numbers come from Post for Me, so no network API keys are needed, and they include posts made directly in the apps. They are each post’s current totals, read again at most every five minutes. Nothing is stored, so there is no history of how a post grew.
-- Post for Me has no follower counts, and LinkedIn totals work only for company pages. The portal reads up to eight pages of posts for each account (about 80 on Facebook and 200 elsewhere), and says so when a period has more.
+- Post for Me has no follower counts, and LinkedIn totals work only for company pages. The portal reads up to six pages of posts for each account (about 60 on Facebook and 150 elsewhere), and says so when a period has more.
 - Drafts need a network and a description. Unlike events, posts don’t save themselves. Scheduling and publishing also check each network’s own limits, which are in `src/shared/social.ts`. Times are New York time.
+- **YouTube** needs a video and a title, and never takes photos. Choose Short or Video. YouTube has no setting for Shorts: it turns every vertical or square video of up to 3 minutes into one. Short therefore stops a video that is too wide or too long, and Video says when YouTube will show a Short anyway. Only the editor can measure a video, and only one the browser can play. The choice is stored as a `Shorts` tag on the video.
+- **X** takes text alone, up to 4 photos or one video. The limit is 280 characters, because the account has no X Premium. Links count as 23 characters and emoji as 2. To raise it, change `limits.x` in `src/shared/social.ts`.
 - Drafts and scheduled posts can be edited. A post that has gone out can’t: open it on the network from its menu, or use **Post Again**. **Try Again** opens a copy with only the networks that failed.
 - Post for Me deletes photos and videos after publishing, or after 24 hours if no post uses them. Post Again and Try Again copy the files when they still exist, and ask for them again when they don’t.
 - Previews are close copies of each app that we maintain, so small differences are normal.
@@ -106,7 +108,7 @@ To set it up:
 3. For a new Supabase project, apply `20261230120000_social_permissions.sql`, then deploy. The hosted ThirdSpaece project already has it. Until it is applied, not even the Owner can see the tab. Without the API key, the tab and the editor for new posts still open and explain that the key is missing.
 4. Select **Accounts** on the Social Media page and connect each network from there, which also requests access to post totals.
 5. Add a photo to a new post. The first upload stops with a message naming the storage address. Set `POST_FOR_ME_UPLOAD_ORIGIN` to it in the `vars` of `wrangler.json` and deploy again, so the portal’s security policy allows uploads to that address only.
-6. Before relying on it, try one TikTok video, one TikTok photo post and one edited scheduled post. Post for Me’s documentation doesn’t confirm that Quick Start TikTok posts are public, that TikTok photos work, or that scheduled posts can be changed.
+6. Before relying on it, try one TikTok video, one TikTok photo post, one Private YouTube Short, one X post and one edited scheduled post. On a Quick Start project, X posts are rejected once the plan’s monthly allowance is used. Post for Me’s documentation doesn’t confirm that Quick Start TikTok posts are public, that TikTok photos work, or that scheduled posts can be changed.
 
 ### Managing events
 

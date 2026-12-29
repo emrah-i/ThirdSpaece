@@ -1100,6 +1100,9 @@ test('publication switches an open editor to manual saving', async ({ page }) =>
   await expect(button('Cancel')).toHaveCount(0);
   // A second save uses the new version.
   await page.getByLabel('Event title').fill('Second update');
+  // The message outlasts new edits and leaves on its own after eight seconds.
+  await expect(page.getByText('Changes saved.')).toBeVisible();
+  await page.clock.fastForward(8500);
   await expect(page.getByText('Changes saved.')).toHaveCount(0);
   await button('Save Changes').click();
   await expect(page.getByText('Changes saved.')).toBeVisible();

@@ -7,7 +7,10 @@ import { metricsOf } from '../src/server/social';
 import { analyze, axisTop, bucketText, changeText, dayNumber } from '../src/shared/analytics';
 import { adminRoute, isEditor, redirectAdmin, tabFor } from '../src/shared/adminRoutes';
 import { expandPermissions, type Permission } from '../src/shared/permissions';
-import { newContent, placementFor, problems, recentPosts, socialRows, statusOf, type FeedItem, type SocialAccount, type SocialContent, type SocialPost } from '../src/shared/social';
+import {
+  captionLength, isShort, newContent, placementFor, problems, recentPosts, socialRows, statusOf,
+  type FeedItem, type SocialAccount, type SocialContent, type SocialPost, type VideoShape,
+} from '../src/shared/social';
 import { membership } from './session';
 
 const env: Env = {
@@ -25,7 +28,7 @@ let calls: Call[];
 
 const account = (id: string, platform: string, more = {}) => ({ id, platform, username: 'thirdspaece', profile_photo_url: null, status: 'connected',
   access_token: 'secret-access', refresh_token: 'secret-refresh', ...more });
-const accounts = { data: [account('spc_ig', 'instagram'), account('spc_li', 'linkedin'), account('spc_tt', 'tiktok'), account('spc_x', 'x')], meta: {} };
+const accounts = { data: [account('spc_ig', 'instagram'), account('spc_li', 'linkedin'), account('spc_tt', 'tiktok'), account('spc_yt', 'youtube'), account('spc_x', 'x'), account('spc_th', 'threads')], meta: {} };
 const remote = (more = {}) => ({ id: 'sp_1', external_id: `ts.${key}.-.photos`, caption: 'Hello', status: 'draft', scheduled_at: null,
   platform_configurations: {}, media: [{ url: photo, alt_text: 'Friends' }], social_accounts: [account('spc_ig', 'instagram')],
   created_at: '2026-12-01T00:00:00Z', updated_at: 'v1', ...more });
@@ -76,6 +79,33 @@ describe('network rules', () => {
     expect(texts({ caption: 'x'.repeat(4000), tiktok }, 'tiktok')).toEqual([]);
     expect(texts({ caption: 'x'.repeat(2201), kind: 'video', tiktok }, 'tiktok')).toHaveLength(1);
   });
+  it('counts X and YouTube text the way they do', () => {
+    expect(captionLength('x', 'Coffee — “hi” 👩‍👩‍👧 🇺🇸 你')).toBe(22);
+    expect(captionLength('x', 'See https://thirdspaece.com/events/a-very-long-event-address-0123456789.')).toBe(28);
+    expect(captionLength('x', 'thirdspaece.com, hello@thirdspaece.com')).toBe(46);
+    expect(captionLength('youtube', 'æ’a')).toBe(6);
+    expect(captionLength('instagram', 'æ’a')).toBe(3);
+    expect(texts({ caption: 'x'.repeat(281) }, 'x')).toEqual(['Shorten the description by 1 character.']);
+    expect(texts({ caption: 'æ'.repeat(2501), kind: 'video', youtube: { ...newContent().youtube, title: 'Hi' } }, 'youtube')).toEqual(['Shorten the description by 2 characters.']);
+  });
+  it('lets X go without media, up to four photos', () => {
+    expect(texts({ media: [], kind: 'none' }, 'x')).toEqual([]);
+    expect(texts({ media: Array(5).fill(content().media[0]) }, 'x')).toEqual(['Use up to 4 photos.']);
+  });
+  it('wants a titled video for YouTube, and one that fits for a Short', () => {
+    const youtube = { ...newContent().youtube, title: 'Coffee' };
+    const check = (more: Partial<SocialContent>, shape?: VideoShape) => problems(content({ kind: 'video', youtube, ...more }), ['youtube'], shape).map(p => p.text);
+    expect(check({})).toEqual([]);
+    expect(check({ kind: 'photos' })).toEqual(['Add a video. YouTube doesn’t take photos.']);
+    expect(check({ youtube: newContent().youtube })).toEqual(['Write a title.']);
+    expect(check({ youtube: { ...youtube, title: '<'.repeat(101) } })).toEqual(['Shorten the title to 100 characters.', 'Remove < and > from the title and description.']);
+    const [upright, square, wide, long] = [[1080, 1920, 180], [1080, 1080, 9], [1920, 1080, 20], [1080, 1920, 181]].map(([width, height, seconds]) => ({ width, height, seconds }));
+    expect([upright, square, wide, long].map(isShort)).toEqual([true, true, false, false]);
+    expect(check({}, upright)).toEqual([]);
+    expect(check({}, wide)).toEqual(['Shorts are vertical or square. Choose Video or add a taller one.']);
+    expect(check({}, long)).toEqual(['Shorts last up to 3 minutes. Choose Video or add a shorter one.']);
+    expect(check({ youtube: { ...youtube, placement: 'timeline' } }, wide)).toEqual([]);
+  });
   it('falls back to a format the media allows', () => {
     const reel = { placement: 'reels' as const, collaborators: [] };
     expect(placementFor(content({ instagram: reel }), 'instagram')).toBe('timeline');
@@ -95,6 +125,9 @@ describe('network rules', () => {
     // The wider count wins over views of three seconds or more.
     expect(metricsOf({ reactions_total: 5, media_views: 80, video_views: 9, saved: 2 })).toEqual({ likes: 5, saves: 2, views: 80 });
     expect(metricsOf({ impressionCount: 90, videoView: 9 })).toEqual({ views: 90 });
+    expect(metricsOf({ public_metrics: { like_count: 5, reply_count: 2, retweet_count: 3, quote_count: 1, bookmark_count: 4, impression_count: 70 }, organic_metrics: { like_count: 1 } }))
+      .toEqual({ likes: 5, comments: 2, shares: 4, saves: 4, views: 70 });
+    expect(metricsOf({ views: 40, likes: 3, comments: 0, dislikes: 1, shares: 2 })).toEqual({ likes: 3, comments: 0, shares: 2, views: 40 });
   });
 });
 
@@ -179,7 +212,7 @@ it('has its own pages and tab', () => {
 describe('reading', () => {
   it('lists supported accounts without their tokens', async () => {
     const response = await send('GET', '/accounts');
-    expect(response.json().map((a: { network: string }) => a.network)).toEqual(['instagram', 'linkedin', 'tiktok']);
+    expect(response.json().map((a: { network: string }) => a.network)).toEqual(['instagram', 'linkedin', 'tiktok', 'youtube', 'x']);
     expect(response.body).not.toContain('secret');
   });
   it('combines posts with their results, never exposing tokens', async () => {
@@ -220,7 +253,7 @@ describe('reading', () => {
     const feed = await get('/feed?days=60');
     expect(feed.items.filter((i: FeedItem) => i.account === 'spc_ig').map((i: FeedItem) => i.id)).toEqual(['1', '2', '3']);
     expect(feed).toMatchObject({ failed: [], short: ['spc_li'] });
-    expect(endless).toBe(8);
+    expect(endless).toBe(6);
     // Pages already read are reused, and the posts list only needs the first.
     const before = calls.length;
     expect((await get('/feed')).items).toHaveLength(2);
@@ -251,6 +284,20 @@ describe('saving', () => {
     await send('POST', '/posts', save({ intent: 'publish', content: content({ accounts: ['spc_tt'], custom: { tiktok: 'For TikTok' }, tiktok }) }));
     expect(writes()[0].body).toMatchObject({ isDraft: false, scheduled_at: null, platform_configurations: { tiktok: { caption: 'For TikTok', title: 'Coffee',
       privacy_status: 'friends', allow_comment: true, allow_duet: null, allow_stitch: null, auto_add_music: false } } });
+  });
+  it('sends YouTube’s and X’s choices, and reads them back', async () => {
+    postForMe({ 'POST /social-posts': ({ body }: Call) => remote({ external_id: body.external_id, platform_configurations: body.platform_configurations,
+      social_accounts: [account('spc_yt', 'youtube'), account('spc_x', 'x')] }) });
+    for (const placement of ['shorts', 'timeline'] as const) {
+      const youtube = { placement, title: 'Coffee Night', audience: 'unlisted' as const, kids: false, paid: true, ai: false };
+      const x = { replies: 'following' as const, paid: false, ai: true };
+      const response = await send('POST', '/posts', save({ intent: 'publish', content: content({ accounts: ['spc_yt', 'spc_x'], kind: 'video', custom: { x: 'For X' }, youtube, x }) }));
+      expect(writes().at(-1)!.body.platform_configurations).toEqual({
+        youtube: { title: 'Coffee Night', privacy_status: 'unlisted', made_for_kids: false, has_paid_product_placement: true, contains_synthetic_media: false, tags: placement === 'shorts' ? ['Shorts'] : [] },
+        x: { caption: 'For X', reply_settings: 'following', paid_partnership: false, made_with_ai: true } });
+      expect(response.json().content).toMatchObject({ kind: 'video', custom: { x: 'For X' }, youtube, x });
+    }
+    expect((await send('POST', '/posts', save({ intent: 'publish', content: content({ accounts: ['spc_yt'] }) }))).json().message).toBe('YouTube: Add a video. YouTube doesn’t take photos.');
   });
   it('refuses incomplete posts, past times and files it didn’t provide', async () => {
     const attempts = [

@@ -172,11 +172,17 @@ footer { border-top: 1px solid var(--color-charcoal); font-size: .9375rem; }
   display: flex; flex-wrap: wrap; align-items: center;
   gap: 6px 12px; padding-block: 12px; border-top: 1px solid var(--color-charcoal); font-size: .875rem;
 }
-.footer-socials, .footer-legal { display: flex; align-items: center; flex-wrap: wrap; }
-.footer-socials { justify-content: center; gap: 0 clamp(12px, 2vw, 26px); }
-.footer-socials a { gap: 7px; line-height: 1; white-space: nowrap; }
+.footer-legal { display: flex; align-items: center; flex-wrap: wrap; }
+.footer-socials { display: grid; justify-items: center; }
+/* The margin offsets the empty side of the first icon’s target, so each row looks centered. */
+.footer-socials div { display: flex; align-items: center; line-height: 1; white-space: nowrap; margin-inline-start: -12px; }
+.footer-socials a { justify-content: center; width: 44px; }
+/* Brings the rows 10px closer while every icon keeps a 44px target of its own. */
+.footer-socials div:first-child > * { padding-top: 10px; }
+.footer-socials div:last-child > * { padding-bottom: 10px; }
+.footer-socials span { margin-inline-start: 4px; color: var(--color-silver); }
 :is(.footer-socials, .footer-legal) a { transition: color var(--action-duration) ease-out; }
-.footer-socials .icon { width: 16px; height: 16px; }
+.footer-socials .icon { width: 20px; height: 20px; }
 :is(.footer-socials, .footer-legal) a:focus-visible { color: var(--color-space-blue); }
 .footer-legal { gap: clamp(12px, 2vw, 24px); margin-inline-start: auto; }
 
@@ -813,7 +819,6 @@ textarea { resize: vertical; }
   .newsletter .subscribe { gap: 8px; }
   .subscribe :is(input[type=email], .button) { padding-inline: 10px; }
   .subscribe .button .icon { display: none; }
-  .footer-socials { display: grid; grid-template-columns: repeat(2, auto); gap: 0 20px; }
   .hero-title { flex-direction: column; gap: .08em; }
   .hero-audiences { width: 100%; justify-items: center; }
 }
