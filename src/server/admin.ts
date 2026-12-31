@@ -55,7 +55,7 @@ export async function hasSession(env: Env, cookie?: string) {
 }
 
 export function adminRoutes(app: FastifyInstance, env: Env) {
-  const production = env.ENVIRONMENT === 'production';
+  const production = env.ENVIRONMENT !== 'staging';
   async function request(path: string, token?: string, method = 'GET', data?: unknown, type = 'application/json') {
     const response = await fetch(env.SUPABASE_URL + path, {
       method,

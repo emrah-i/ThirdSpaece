@@ -38,7 +38,7 @@ async function eventPage(url: URL, env: WorkerEnv, id: string) {
     .on('link[rel="canonical"]', { element: element => { element.setAttribute('href', canonical); } })
     .on('meta[property="og:url"]', { element: element => { element.setAttribute('content', canonical); } })
     .on('meta[name="robots"]', { element: element => {
-      if (page.status === 'ready' && env.ENVIRONMENT === 'production') element.remove();
+      if (page.status === 'ready' && env.ENVIRONMENT !== 'staging') element.remove();
     } })
     .transform(new Response(shell.body, { status, headers }));
 }
@@ -46,7 +46,7 @@ async function eventPage(url: URL, env: WorkerEnv, id: string) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    const production = env.ENVIRONMENT === 'production';
+    const production = env.ENVIRONMENT !== 'staging';
     if (production && url.origin !== site.url) return Response.redirect(site.url + url.pathname + url.search, 308);
     const path = url.pathname;
     if (isAdminPath(path)) {

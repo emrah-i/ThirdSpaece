@@ -1,8 +1,7 @@
 export interface Env {
-  ENVIRONMENT: 'staging' | 'production';
+  /** Set only for staging and local runs. Without it, the Worker runs as production. */
+  ENVIRONMENT?: 'staging';
   RATE_LIMITER?: RateLimit;
-  EMAIL_FROM?: string;
-  LEAD_EMAIL?: string;
   RESEND_API_KEY?: string;
   LUMA_API_KEY?: string;
   MAILCHIMP_API_KEY?: string;

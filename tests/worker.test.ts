@@ -2,15 +2,15 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createApi } from '../src/server/api';
 import { issueToken, readToken } from '../src/server/confirm';
 import { joinAudience } from '../src/server/mailchimp';
+import { leadEmail } from '../src/server/email';
 import type { Env } from '../src/server/env';
 import site from '../src/content/site.json';
 
 const key = btoa('a'.repeat(32));
 const email = 'test+event@example.com';
 const env = {
-  ENVIRONMENT: 'production', SUPABASE_URL: 'https://test.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'public', RATE_LIMITER: { limit: vi.fn() },
+  SUPABASE_URL: 'https://test.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'public', RATE_LIMITER: { limit: vi.fn() },
   TURNSTILE_SECRET_KEY: 'test-only', RESEND_API_KEY: 'test-only', MAILCHIMP_API_KEY: 'testonly-us12', MAILCHIMP_AUDIENCE_ID: 'events-id', CONFIRMATION_KEY: key,
-  LEAD_EMAIL: 'team@example.com', EMAIL_FROM: 'sender@example.com',
 } as unknown as Env;
 const fetchMock = vi.fn();
 const send = (path: string, input: unknown, config = env, headers = {}) => createApi(config).inject({
@@ -138,7 +138,7 @@ it('sends the team and the visitor separate messages and reuses the same key aft
   expect(retry.headers).toEqual(first.headers);
   expect(retry.body).toBe(first.body);
   const [team,receipt] = JSON.parse(first.body);
-  expect(team.to).toEqual([env.LEAD_EMAIL]);
+  expect(team.to).toEqual([leadEmail]);
   expect(team.reply_to).toBe(email);
   expect(team.text).toContain(message.message);
   expect(receipt.to).toEqual([email]);

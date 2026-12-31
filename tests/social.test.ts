@@ -14,7 +14,7 @@ import {
 import { membership } from './session';
 
 const env: Env = {
-  ENVIRONMENT: 'production', SUPABASE_URL: 'https://example.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'public',
+  SUPABASE_URL: 'https://example.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'public',
   RATE_LIMITER: { limit: async () => ({ success: true }) }, POST_FOR_ME_API_KEY: 'testonly', POST_FOR_ME_UPLOAD_ORIGIN: 'https://files.example.test',
 };
 const headers = { origin: site.url, cookie: 'ts_session=example' };

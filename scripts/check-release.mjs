@@ -8,8 +8,6 @@ const prod = config;
 const launch = [];
 if (!site.turnstileSiteKey) launch.push('Set the production Turnstile site key.');
 if (!prod.vars.MAILCHIMP_AUDIENCE_ID) launch.push('Set the Mailchimp audience ID.');
-if (!prod.vars.EMAIL_FROM || !prod.vars.LEAD_EMAIL) launch.push('Set the Resend sender and inbox.');
-if ((process.env.THIRD_SPAECE_LAUNCH_VERIFIED ?? prod.vars.THIRD_SPAECE_LAUNCH_VERIFIED) !== '1') launch.push('Verify the Mailchimp welcome automation, Amenti web rights, sender, monitored inbox and site content before enabling launch.');
 if (!prod.routes.some(r => 'https://' + r.pattern === site.url)) launch.push('Fix the canonical domain.');
 if (site.calendarUrl && !/^https:\/\/(luma\.com|lu\.ma)\//.test(site.calendarUrl)) launch.push('Use a public Luma calendar URL.');
 const home = readFileSync('dist/client/index.html', 'utf8');

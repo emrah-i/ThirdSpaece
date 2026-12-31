@@ -17,9 +17,9 @@ import { membership } from './session';
  */
 const confirmationKey = btoa('a'.repeat(32));
 const env: Env = {
-  ENVIRONMENT: 'production', SUPABASE_URL: 'https://test.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'public',
+  SUPABASE_URL: 'https://test.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'public',
   RATE_LIMITER: { limit: async () => ({ success: true }) }, TURNSTILE_SECRET_KEY: 'testonly', CONFIRMATION_KEY: confirmationKey,
-  RESEND_API_KEY: 'testonly', EMAIL_FROM: 'sender@example.test', LEAD_EMAIL: 'team@example.test',
+  RESEND_API_KEY: 'testonly',
   MAILCHIMP_API_KEY: 'testonly-us12', MAILCHIMP_AUDIENCE_ID: 'audience',
   LUMA_API_KEY: 'testonly', POST_FOR_ME_API_KEY: 'testonly', POST_FOR_ME_UPLOAD_ORIGIN: 'https://files.example.test',
 };

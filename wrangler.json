@@ -19,12 +19,8 @@
     { "pattern": "www.thirdspaece.com", "custom_domain": true }
   ],
   "vars": {
-    "ENVIRONMENT": "production",
-    "THIRD_SPAECE_LAUNCH_VERIFIED": "1",
     "SUPABASE_URL": "https://dneoxwjdlfpdiermrkhl.supabase.co",
     "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_uhnGAw2ylLEFowisokTBAg_1swmghJ4",
-    "EMAIL_FROM": "Third Spæce <hello@thirdspaece.com>",
-    "LEAD_EMAIL": "hello@thirdspaece.com",
     "MAILCHIMP_AUDIENCE_ID": "86036915a6"
   },
   "ratelimits": [

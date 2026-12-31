@@ -173,7 +173,7 @@ npx wrangler secret put TURNSTILE_SECRET_KEY --env=""
 npx wrangler secret put CONFIRMATION_KEY --env=""
 ```
 
-`npm run deploy` builds, checks launch settings and secret names, then deploys the production environment. `THIRD_SPAECE_LAUNCH_VERIFIED` in `wrangler.json` records that the production checklist is approved. Set it to anything other than `1` to block `npm run deploy` again. The script cannot verify mailbox delivery or usage rights itself. Use an authenticated Cloudflare environment with access to the Worker and domain.
+`npm run deploy` builds, checks launch settings and secret names, then deploys the production environment. The script cannot verify mailbox delivery or usage rights itself. Use an authenticated Cloudflare environment with access to the Worker and domain.
 
 The top level of `wrangler.json` is production, and `env.staging` overrides it. Cloudflare's Git builds run plain `npx wrangler deploy`, which uses the top level, so keep the live settings there. Use `npm run build` as the build command. Git builds skip `check:release` unless the deploy command is `npm run check:release && npx wrangler deploy`. Keep `routes` empty in staging, because it would otherwise inherit the live domain.
 

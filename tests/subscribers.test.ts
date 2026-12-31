@@ -8,7 +8,7 @@ import { unsubscribedAt } from '../src/shared/subscribers';
 import { membership } from './session';
 
 const env: Env = {
-  ENVIRONMENT: 'production', SUPABASE_URL: 'https://example.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'public',
+  SUPABASE_URL: 'https://example.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'public',
   RATE_LIMITER: { limit: async () => ({ success: true }) }, MAILCHIMP_API_KEY: 'testonly-us12', MAILCHIMP_AUDIENCE_ID: 'audience',
 };
 const headers = { origin: site.url, cookie: 'ts_session=example' };

@@ -61,9 +61,9 @@ export function createApi(env: Env) {
         return reply.code(415).send({ message: 'Expected a JSON request.' });
       }
       if (!local) {
-        if (env.ENVIRONMENT !== 'production' || !site.turnstileSiteKey || !env.TURNSTILE_SECRET_KEY ||
-          !env.RATE_LIMITER || !env.EMAIL_FROM || !env.RESEND_API_KEY ||
-          (action === 'inquiries' ? !env.LEAD_EMAIL : !env.CONFIRMATION_KEY || !env.MAILCHIMP_AUDIENCE_ID || !mailchimpServer(env))) {
+        if (env.ENVIRONMENT === 'staging' || !site.turnstileSiteKey || !env.TURNSTILE_SECRET_KEY ||
+          !env.RATE_LIMITER || !env.RESEND_API_KEY ||
+          (action !== 'inquiries' && (!env.CONFIRMATION_KEY || !env.MAILCHIMP_AUDIENCE_ID || !mailchimpServer(env)))) {
           return reply.code(503).send(offline);
         }
         const ip = req.headers['cf-connecting-ip'] || 'unknown';

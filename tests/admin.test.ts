@@ -8,7 +8,6 @@ import site from '../src/content/site.json';
 import { membership } from './session';
 
 const env = {
-  ENVIRONMENT: 'production',
   SUPABASE_URL: 'https://example.supabase.co',
   SUPABASE_PUBLISHABLE_KEY: 'public',
   RATE_LIMITER: { limit: async () => ({ success: true }) },

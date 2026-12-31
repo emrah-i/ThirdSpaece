@@ -11,8 +11,8 @@ import { createHandler } from '../supabase/functions/staff-accounts/handler';
 import { membership, ownerSession } from './session';
 
 const env: Env = {
-  ENVIRONMENT: 'production', SUPABASE_URL: 'https://example.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'public',
-  RESEND_API_KEY: 'fixture', EMAIL_FROM: 'Third Spæce <hello@example.test>',
+  SUPABASE_URL: 'https://example.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'public',
+  RESEND_API_KEY: 'fixture',
   RATE_LIMITER: { limit: async () => ({ success: true }) },
 };
 const headers = { origin: site.url, cookie: 'ts_session=example' };
