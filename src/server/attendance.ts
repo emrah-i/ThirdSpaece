@@ -5,11 +5,11 @@ import { attendeeProfile } from '../shared/attendance';
 import type { Attendee, AttendanceSettings } from '../shared/attendance';
 import { isLumaUrl } from '../shared/events';
 
-const eventId = z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/);
+export const eventId = z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/);
 const lumaId = z.string().regex(/^evt-[A-Za-z0-9_-]{1,96}$/);
 const lumaEvent = z.object({ id: lumaId, name: z.string(), start_at: z.iso.datetime({ offset: true }) });
 const stamp = z.iso.datetime({ offset: true });
-const guestPage = z.object({
+export const guestPage = z.object({
   entries: z.array(z.object({
     id: z.string().min(1).max(100),
     approval_status: z.string().max(50),
@@ -28,7 +28,7 @@ const guestPage = z.object({
 
 const field = (value: unknown, max = 250) => typeof value === 'string' ? value.trim().slice(0, max) : '';
 
-function importedGuest(guest: z.infer<typeof guestPage>['entries'][number]) {
+export function importedGuest(guest: z.infer<typeof guestPage>['entries'][number]) {
   const profile = {
     firstName: field(guest.user_first_name, 180),
     lastName: field(guest.user_last_name, 180),
@@ -81,7 +81,7 @@ async function luma(key: string, path: string, params: Record<string, string>) {
   return response.json<unknown>();
 }
 
-async function findLumaEvent(key: string, url: string) {
+export async function findLumaEvent(key: string, url: string) {
   const result = await luma(key, 'entities/lookup', { slug: url }) as { entity?: { type?: string; event?: unknown } };
   if (result.entity?.type !== 'event') throw new Error('Luma has no event at this event’s registration link.');
   return lumaEvent.parse(result.entity.event);
@@ -107,7 +107,7 @@ export async function fetchLumaGuests(key: string, id: string) {
 
 const params = '/events/:eventId/attendance';
 type Request = FastifyRequest<{ Params: { eventId: string } }>;
-type RequestStore = (req: FastifyRequest, path: string, method?: string, body?: unknown) => Promise<Response>;
+export type RequestStore = (req: FastifyRequest, path: string, method?: string, body?: unknown) => Promise<Response>;
 
 export function attendanceRoutes(admin: FastifyInstance, key: string | undefined, store: RequestStore) {
   async function read<T>(req: FastifyRequest, path: string): Promise<T> {
@@ -217,7 +217,7 @@ export function attendanceRoutes(admin: FastifyInstance, key: string | undefined
   });
 }
 
-function lumaError(error: unknown) {
+export function lumaError(error: unknown) {
   return error instanceof Error && /^(Luma |This event is unavailable)/.test(error.message)
     ? error.message
     : 'Could not read this Luma event. Check the event’s registration URL and calendar access, then try again.';

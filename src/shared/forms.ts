@@ -30,6 +30,21 @@ export function emailAddress(value: unknown) {
   return email.length <= 254 && /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(email) ? email : '';
 }
 
+/** What a guest enters to sign up at an event. */
+export type WalkIn = { name: string; email: string; jobTitle: string; company: string };
+export type WalkInState = 'waiting' | 'done' | 'refused';
+/** A search result on the walk-in page. `ref` is a sealed, single-use ticket for picking this person, and `id` follows the request. */
+export type WalkInMatch = { id: string; ref: string; name: string };
+export const isWalkInCode = (value: unknown): value is string => typeof value === 'string' && /^[a-f\d]{20}$/.test(value);
+export const isUuid = (value: unknown): value is string =>
+  typeof value === 'string' && /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(value);
+
+export function readWalkIn(data: Record<string, unknown>): WalkIn | null {
+  const text = (value: unknown) => typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
+  const walkIn = { name: text(data.name), email: emailAddress(data.email), jobTitle: text(data.jobTitle), company: text(data.company) };
+  return walkIn.name && walkIn.email && [walkIn.name, walkIn.jobTitle, walkIn.company].every(value => value.length <= 100) ? walkIn : null;
+}
+
 export function readInquiry(data: Record<string, unknown>): Inquiry | null {
   const email = emailAddress(data.email);
   const text = (value: unknown) => typeof value === 'string' ? value.trim() : '';

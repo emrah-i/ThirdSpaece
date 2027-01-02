@@ -162,10 +162,14 @@ export const SettingsSkeleton = () => (
       <h2><Text w={130} /></h2>
       <p><Text w={760} /></p>
       <div class="admin-settings-columns">
-        <div class="attendance-label-settings">
-          <div><For each={[100, 100, 80]}>{w => <Field label={w} />}</For></div>
-          <p><Text w={100} /></p>
-          <div><For each={[40, 30, 60, 60]}>{w => <Field label={w} />}</For></div>
+        <div class="admin-settings-fields">
+          <Block is="secondary" w={250} />
+          <div class="admin-tools"><For each={[130, 130, 95]}>{w => <span class="admin-check"><Text w={w} /></span>}</For></div>
+          <div class="attendance-label-settings">
+            <div><For each={[100, 100, 80]}>{w => <Field label={w} />}</For></div>
+            <p><Text w={100} /></p>
+            <div><For each={[40, 30, 60, 60]}>{w => <Field label={w} />}</For></div>
+          </div>
         </div>
         <div class="attendance-preview skeleton-tag"><Block is="tag" /></div>
       </div>

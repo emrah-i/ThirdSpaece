@@ -8,6 +8,7 @@ import { withSocialLinks } from '../shared/socials';
 import site from '../content/site.json';
 import type { Env } from './env';
 import { attendanceRoutes } from './attendance';
+import { walkInRoutes } from './walkIns';
 import { settingsRoutes } from './settings';
 import { staffRoutes } from './staff';
 import { subscriberRoutes } from './subscribers';
@@ -146,6 +147,7 @@ export function adminRoutes(app: FastifyInstance, env: Env) {
       attendanceRoutes(admin, env.LUMA_API_KEY, (req, path, method, body) =>
         request('/rest/v1' + path, access(req), method, body)
       );
+      walkInRoutes(admin, env, (req, path, method, body) => request('/rest/v1' + path, access(req), method, body));
       staffRoutes(admin, (req, path, method, body) => request(path, access(req), method, body),
         production ? (email, name, url) => sendInvite(env, email, name, url) : undefined);
 

@@ -13,7 +13,7 @@ const urls = [];
 for (const [path, [title, description]] of Object.entries(pages)) {
   const { html, hydration } = renderPage(path);
   const canonical = new URL(path, site.url).href;
-  const noindex = preview || path === '/404' || path === '/confirm' || path === '/qr-code' || path === '/event-detail';
+  const noindex = preview || path === '/404' || path === '/confirm' || path === '/qr-code' || path === '/check-in' || path === '/event-detail';
   const org = {
     '@context': 'https://schema.org', '@type': 'Organization', name: site.name,
     url: site.url, email: site.email, logo: site.url + '/apple-touch-icon.png',

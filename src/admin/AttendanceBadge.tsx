@@ -1,7 +1,7 @@
 import { createSignal, createUniqueId, For, onCleanup, Show } from 'solid-js';
 import { Portal } from 'solid-js/web';
 import { fullName, type AttendeeProfile } from '../shared/attendance';
-import { fittedNameSize, type NameTagSettings } from '../shared/nameTag';
+import { fittedNameSize, type NameTagDefaults, type NameTagSettings } from '../shared/nameTag';
 import { Icon } from '../components/Icon';
 import { AdminDialog } from './Dialog';
 import { NameTag, NameTagFields, NameTagPreview, tagSize, validTag, type NameTagContent } from './NameTag';
@@ -12,8 +12,8 @@ export type NameTagPerson = { profile: AttendeeProfile; organization?: { name: s
 export function AttendanceBadge(props: {
   /** At least one. */
   people: NameTagPerson[];
-  /** The sizes saved on the Settings page. */
-  defaults: NameTagSettings;
+  /** Saved on the Settings page. */
+  defaults: NameTagDefaults;
   /** Called once the browser's print window closes, whether or not anything printed. */
   printed: () => void;
   close: () => void;
@@ -23,13 +23,14 @@ export function AttendanceBadge(props: {
   // Only a single tag has text of its own. Several share everything except the guests' details.
   const single = people.length === 1 ? people[0] : undefined;
   const nameId = createUniqueId();
-  const [nameFormat, setNameFormat] = createSignal<'custom' | 'full' | 'first'>('full');
+  const { items, ...defaultSizes } = props.defaults;
+  const [nameFormat, setNameFormat] = createSignal<'custom' | 'full' | 'first'>(people.some(person => person.profile.firstName) ? items.name : 'full');
   const [customName, setCustomName] = createSignal(single ? fullName(single.profile) : '');
-  const [title, setTitle] = createSignal(false);
+  const [title, setTitle] = createSignal(items.jobTitle && people.some(person => person.profile.jobTitle));
   const [jobTitle, setJobTitle] = createSignal(single?.profile.jobTitle ?? '');
-  const [company, setCompany] = createSignal(false);
-  const [role, setRole] = createSignal(people.some(person => person.organization));
-  const [sizes, setSizes] = createSignal(props.defaults);
+  const [company, setCompany] = createSignal(items.company);
+  const [role, setRole] = createSignal(items.role && people.some(person => person.organization));
+  const [sizes, setSizes] = createSignal<NameTagSettings>(defaultSizes);
   /** Set once someone types a size for a single name. Until then it follows the length of the name. */
   const [nameSize, setNameSize] = createSignal<number>();
   const [shown, setShown] = createSignal(0);
@@ -126,7 +127,7 @@ export function AttendanceBadge(props: {
             <NameTagFields tag={fields()} change={change}>
               <button type="button" class="admin-secondary" onClick={() => {
                 setNameSize(undefined);
-                setSizes(props.defaults);
+                setSizes(defaultSizes);
               }}>Reset to Defaults</button>
             </NameTagFields>
           </details>

@@ -1,19 +1,23 @@
 import { adminRoutes } from './admin';
-import Fastify, { type FastifyRequest, type FastifyReply } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyRequest, type FastifyReply } from 'fastify';
 import site from '../content/site.json';
-import { emailAddress, isToken, readInquiry } from '../shared/forms';
+import { emailAddress, isToken, isUuid, isWalkInCode, readInquiry, readWalkIn } from '../shared/forms';
 import { calendarFile } from './calendar';
 import { eventFeed, personEvents } from './events';
 import { readToken } from './confirm';
 import { joinAudience, mailchimpServer } from './mailchimp';
 import { sendConfirmation, sendInquiry } from './resend';
-import type { Env } from './env';
+import { findWalkIns, pickWalkIn, registerWalkIn, walkInDoor, walkInState } from './walkIns';
+import { withoutLiveServices, type Env } from './env';
 
 const offline = { message: 'We couldn’t confirm your request. Try again or email ' + site.email + '.' };
 
-export function createApi(env: Env) {
+/** `setup` adds hooks that cover every route, so it runs before they are made. The Check-In app uses it. */
+export function createApi(bindings: Env, setup?: (app: FastifyInstance) => void) {
+  const env = withoutLiveServices(bindings);
   // Workers cannot run plugin timeout timers during module initialization.
   const app = Fastify({ bodyLimit: 16384, pluginTimeout: 0 });
+  setup?.(app);
   const isLocal = (req: FastifyRequest) => env.ENVIRONMENT === 'staging' &&
     ['localhost', '127.0.0.1', '[::1]'].includes(req.hostname);
 
@@ -51,7 +55,7 @@ export function createApi(env: Env) {
       .send(calendarFile(feed.events[0], isLocal(req) ? req.protocol + '://' + req.host : site.url));
   });
 
-  function guard(action: 'inquiries' | 'subscribe' | 'confirm') {
+  function guard(action: 'inquiries' | 'subscribe' | 'confirm' | 'check-in', verify = true) {
     return async (req: FastifyRequest, reply: FastifyReply) => {
       const local = isLocal(req);
       const url = new URL(local ? 'http://' + req.host : site.url);
@@ -61,13 +65,14 @@ export function createApi(env: Env) {
         return reply.code(415).send({ message: 'Expected a JSON request.' });
       }
       if (!local) {
+        const limiter = action === 'check-in' ? env.DOOR_LIMITER : env.RATE_LIMITER;
         if (env.ENVIRONMENT === 'staging' || !site.turnstileSiteKey || !env.TURNSTILE_SECRET_KEY ||
-          !env.RATE_LIMITER || !env.RESEND_API_KEY ||
-          (action !== 'inquiries' && (!env.CONFIRMATION_KEY || !env.MAILCHIMP_AUDIENCE_ID || !mailchimpServer(env)))) {
+          !limiter || !(action === 'check-in' ? env.LUMA_API_KEY : env.RESEND_API_KEY) ||
+          (['subscribe', 'confirm'].includes(action) && (!env.CONFIRMATION_KEY || !env.MAILCHIMP_AUDIENCE_ID || !mailchimpServer(env)))) {
           return reply.code(503).send(offline);
         }
         const ip = req.headers['cf-connecting-ip'] || 'unknown';
-        if (!(await env.RATE_LIMITER.limit({ key: action + ':' + ip })).success) {
+        if (!(await limiter.limit({ key: action + ':' + ip })).success) {
           reply.header('Retry-After', '60');
           return reply.code(429).send({ message: 'Please wait a minute and try again.' });
         }
@@ -75,7 +80,7 @@ export function createApi(env: Env) {
       const data = req.body as Record<string, unknown>;
       if (!data || typeof data !== 'object' || Array.isArray(data)) return reply.code(400).send({ message: 'Check your form details.' });
       if (data.website) return reply.code(202).send({ accepted: true, preview: local });
-      if (!local) {
+      if (!local && verify) {
         const retry = { message: 'Please complete verification again.' };
         if (typeof data.token !== 'string' || !data.token || data.token.length > 2048) return reply.code(403).send(retry);
         const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
@@ -93,7 +98,7 @@ export function createApi(env: Env) {
   app.post('/api/inquiries', { preHandler: guard('inquiries') }, async (req, reply) => {
     const input = (req.body as Record<string, unknown>);
     const inquiry = readInquiry(input);
-    if (!inquiry || typeof input.key !== 'string' || !/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(input.key)) {
+    if (!inquiry || !isUuid(input.key)) {
       return reply.code(400).send({ message: 'Please check your name, email, topic and message.' });
     }
     if (!isLocal(req)) await sendInquiry(env, inquiry, input.key);
@@ -115,6 +120,41 @@ export function createApi(env: Env) {
     if (!email) return reply.code(410).send({ message: 'Invalid or expired link.' });
     const result = await joinAudience(env, email);
     return reply.send({ accepted: true, unsubscribed: result === 'unsubscribed' });
+  });
+
+  // Walk-ins. The code from an event's QR link opens its page, where a guest can find themselves or sign up, and nothing else.
+  const gone = { message: 'This check-in link isn’t valid. Ask our team at the door for help.' };
+  app.get<{ Params: { code: string } }>('/api/check-in/:code', async (req, reply) => {
+    const door = isWalkInCode(req.params.code) ? await walkInDoor(env, req.params.code) : null;
+    return door ? { title: door.title, open: door.open } : reply.code(404).send(gone);
+  });
+  app.post('/api/check-in', { preHandler: guard('check-in') }, async (req, reply) => {
+    const input = req.body as Record<string, unknown>;
+    const walkIn = readWalkIn(input);
+    if (!walkIn || !isUuid(input.id) || !isWalkInCode(input.code)) return reply.code(400).send({ message: 'Check your name and email address.' });
+    if (isLocal(req)) return reply.code(202).send({ accepted: true, preview: true });
+    const refusal = await registerWalkIn(env, input.code, input.id, walkIn);
+    return refusal ? reply.code(409).send({ message: refusal }) : reply.code(202).send({ accepted: true });
+  });
+  app.post('/api/check-in/search', { preHandler: guard('check-in') }, async (req, reply) => {
+    const { code, query } = req.body as Record<string, unknown>;
+    const text = typeof query === 'string' ? query.trim() : '';
+    if (!isWalkInCode(code) || text.length < 2 || text.length > 254) return reply.code(400).send({ message: 'Enter at least two letters of your name, or your email address.' });
+    if (isLocal(req)) return { accepted: true, preview: true };
+    const found = await findWalkIns(env, code, text);
+    return 'refusal' in found ? reply.code(409).send({ message: found.refusal }) : { accepted: true, ...found };
+  });
+  // No verification here. Each result of a verified search can be used once.
+  app.post('/api/check-in/pick', { preHandler: guard('check-in', false) }, async (req, reply) => {
+    const { code, ref } = req.body as Record<string, unknown>;
+    if (!isWalkInCode(code) || typeof ref !== 'string' || ref.length > 1000) return reply.code(400).send({ message: 'Search for your name again.' });
+    if (isLocal(req)) return reply.code(202).send({ accepted: true, preview: true });
+    const refusal = await pickWalkIn(env, code, ref);
+    return refusal ? reply.code(409).send({ message: refusal }) : reply.code(202).send({ accepted: true });
+  });
+  app.get<{ Params: { id: string } }>('/api/check-in/status/:id', async (req, reply) => {
+    const state = isUuid(req.params.id) ? await walkInState(env, req.params.id) : null;
+    return state ? { state } : reply.code(404).send({ message: 'This check-in is no longer available.' });
   });
 
   adminRoutes(app, env);

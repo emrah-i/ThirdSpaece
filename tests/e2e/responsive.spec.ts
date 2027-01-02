@@ -23,7 +23,7 @@ async function check(page: Page, name: string, size: { width: number; height: nu
 test('public pages fit every screen', async ({ page, browserName, isMobile }, { project }) => {
   test.setTimeout(240000);
   const { events, pastEvents } = await (await page.request.get('/api/events?include=past')).json();
-  const pages = { home: '/', events: '/events', about: '/about', contact: '/contact', privacy: '/privacy', terms: '/terms', confirm: '/confirm', qr: '/qr-code', missing: '/unknown-page',
+  const pages = { home: '/', events: '/events', about: '/about', contact: '/contact', privacy: '/privacy', terms: '/terms', confirm: '/confirm', qr: '/qr-code', 'check-in': '/check-in', missing: '/unknown-page',
     'event-upcoming': '/events/' + events[0].slug, 'event-past': '/events/' + pastEvents[0].slug, 'event-people': '/events/socials-ddeeff', 'event-days': '/events/weekend-ddff11', 'event-gallery': '/events/recap-gallery-c7db21' };
   await page.route('**/api/media/*', route => route.fulfill({ path: 'public/images/cafe-friends-560.webp', contentType: 'image/webp' }));
   const problems: string[] = [];

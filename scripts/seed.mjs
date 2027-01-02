@@ -5,6 +5,8 @@ import { sampleAdminRecords, sampleEvents } from './sample-events.mjs';
 const url = process.env.SUPABASE_URL || config.env.staging.vars.SUPABASE_URL;
 const key = process.env.SUPABASE_SECRET_KEY;
 if (!key) throw new Error('Set SUPABASE_SECRET_KEY in .env to seed events.');
+// Samples never belong in production.
+if (url === config.vars.SUPABASE_URL) throw new Error('This is the production database. Seed the development one.');
 if (!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(url)) throw new Error('Expected a hosted Supabase URL.');
 const reset = process.argv.includes('--reset');
 if (reset) {

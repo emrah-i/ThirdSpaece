@@ -5,10 +5,11 @@ import { newEvent } from '../src/admin/editor';
 import site from '../src/content/site.json';
 import { createApi } from '../src/server/api';
 import { issueToken } from '../src/server/confirm';
-import type { Env } from '../src/server/env';
+import { withoutLiveServices, type Env } from '../src/server/env';
 import { signedMedia } from '../src/server/postforme';
 import { nameTagDefaults } from '../src/shared/nameTag';
 import { newContent } from '../src/shared/social';
+import config from '../wrangler.json';
 import { membership } from './session';
 
 /**
@@ -18,7 +19,7 @@ import { membership } from './session';
 const confirmationKey = btoa('a'.repeat(32));
 const env: Env = {
   SUPABASE_URL: 'https://test.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'public',
-  RATE_LIMITER: { limit: async () => ({ success: true }) }, TURNSTILE_SECRET_KEY: 'testonly', CONFIRMATION_KEY: confirmationKey,
+  RATE_LIMITER: { limit: async () => ({ success: true }) }, DOOR_LIMITER: { limit: async () => ({ success: true }) }, TURNSTILE_SECRET_KEY: 'testonly', CONFIRMATION_KEY: confirmationKey,
   RESEND_API_KEY: 'testonly',
   MAILCHIMP_API_KEY: 'testonly-us12', MAILCHIMP_AUDIENCE_ID: 'audience',
   LUMA_API_KEY: 'testonly', POST_FOR_ME_API_KEY: 'testonly', POST_FOR_ME_UPLOAD_ORIGIN: 'https://files.example.test',
@@ -54,6 +55,9 @@ type Case = Request & {
   status?: number;
 };
 
+const code = 'a'.repeat(20);
+const walkIn = { token: 'valid', code, id, name: 'Jane Doe', email: 'jane@example.test' };
+const door = { title: 'Meetup', luma_event: 'evt-1', open: true };
 const badId: [Request, number][] = [[{ url: '/not-an-id' }, 400]];
 const cases: Record<string, Case> = {
   'GET /api/health': { returns: { ok: true }, down: 200 },
@@ -74,6 +78,17 @@ const cases: Record<string, Case> = {
   'POST /api/subscribe/confirm': { body: { token: 'valid', confirmation: 'set below' }, cookie: '', asks: 'PUT us12.api.mailchimp.com',
     answers: { 'api.mailchimp.com': member }, returns: { accepted: true, unsubscribed: false },
     refuses: [[{ body: { token: 'valid', confirmation: 'a'.repeat(80) } }, 410]] },
+  'GET /api/check-in/:code': { url: '/api/check-in/' + code, cookie: '', asks: 'POST /rest/v1/rpc/walk_in_door', answers: { walk_in_door: door },
+    returns: { title: 'Meetup', open: true }, refuses: [[{ url: '/api/check-in/guess' }, 404]] },
+  'POST /api/check-in': { body: walkIn, cookie: '', asks: 'POST /rest/v1/rpc/add_walk_in', answers: { walk_in_door: door, 'guests/get': guest }, status: 202,
+    returns: { accepted: true }, refuses: [[{ body: { ...walkIn, name: ' ' } }, 400], [{ body: { ...walkIn, code: 'x' } }, 400], [{ body: { ...walkIn, id: '1' } }, 400], [{ body: { ...walkIn, token: '' } }, 403]] },
+  'POST /api/check-in/search': { body: { token: 'valid', code, query: 'jane' }, cookie: '', asks: 'GET public-api.luma.com/v1/events/guests/list',
+    answers: { walk_in_door: door, 'guests/list': { entries: [guest], has_more: false } }, returns: { accepted: true, matches: [{ name: 'Jane D.' }], more: false },
+    refuses: [[{ body: { token: 'valid', code, query: 'j' } }, 400], [{ body: { token: 'valid', code: 'x', query: 'jane' } }, 400], [{ body: { code, query: 'jane' } }, 403]] },
+  'POST /api/check-in/pick': { body: { code, ref: 'set below' }, cookie: '', asks: 'POST /rest/v1/rpc/add_walk_in', status: 202, returns: { accepted: true },
+    refuses: [[{ body: { code } }, 400], [{ body: { code, ref: 'made-up' } }, 409], [{ body: { code: 'b'.repeat(20), ref: 'made-up' } }, 409]] },
+  'GET /api/check-in/status/:id': { url: '/api/check-in/status/' + id, cookie: '', asks: 'POST /rest/v1/rpc/walk_in_state', answers: { walk_in_state: new Response('"done"') },
+    returns: { state: 'done' }, refuses: [[{ url: '/api/check-in/status/1' }, 404]] },
 
   'POST /api/admin/login': { body: { email: 'jane@example.test', password: 'testonly' }, cookie: '', asks: 'POST /auth/v1/token',
     answers: { '/auth/v1/token': { access_token: 'new', user: { factors: [totp] } }, admin_session: { assurance: 'aal1' } }, returns: { enrolled: true },
@@ -126,10 +141,18 @@ const cases: Record<string, Case> = {
       'guests/list': { entries: [guest], has_more: false } },
     returns: { ok: true }, refuses: [[{ url: '/api/admin/events/a%20b/attendance/luma/sync' }, 400]] },
 
+  'GET /api/admin/events/:eventId/attendance/walk-in-code': { url: '/api/admin/events/a/attendance/walk-in-code', asks: 'POST /rest/v1/rpc/saved_walk_in_code',
+    answers: { saved_walk_in_code: new Response('null') }, returns: { link: null, create: true }, refuses: [[{ url: '/api/admin/events/a%20b/attendance/walk-in-code' }, 400]] },
+  'POST /api/admin/events/:eventId/attendance/walk-in-code': { url: '/api/admin/events/a/attendance/walk-in-code', body: {}, asks: 'POST /rest/v1/rpc/walk_in_code',
+    answers: { admin_events: [{ url: 'https://luma.com/meetup' }], 'entities/lookup': { entity: { type: 'event', event: { id: 'evt-1', name: 'Meetup', start_at: '2099-01-01T15:00:00Z' } } },
+      walk_in_code: new Response(JSON.stringify(code)) }, returns: { link: 'https://thirdspaece.com/check-in?code=' + code },
+    refuses: [[{ url: '/api/admin/events/a%20b/attendance/walk-in-code' }, 400]] },
+
   'GET /api/admin/settings/name-tag': { asks: 'GET /rest/v1/admin_settings', answers: { admin_settings: [{ name_tag: { ...nameTagDefaults, nameSize: 30 } }] },
-    returns: { short: 60, long: 86, nameSize: 30 } },
+    returns: { short: 60, long: 86, nameSize: 30, items: nameTagDefaults.items } },
   'POST /api/admin/settings/name-tag': { body: nameTagDefaults, asks: 'PATCH /rest/v1/admin_settings?id=eq.true', returns: { ok: true },
-    refuses: [[{ body: { ...nameTagDefaults, nameSize: 0 } }, 400], [{ body: { ...nameTagDefaults, short: 90 } }, 400], [{ body: {} }, 400]] },
+    refuses: [[{ body: { ...nameTagDefaults, nameSize: 0 } }, 400], [{ body: { ...nameTagDefaults, short: 90 } }, 400],
+      [{ body: { ...nameTagDefaults, items: { ...nameTagDefaults.items, name: 'custom' } } }, 400], [{ body: {} }, 400]] },
 
   'GET /api/admin/staff': { asks: 'GET /rest/v1/rpc/staff_list', returns: { people: [{ id }], roles: [{ id }] } },
   'POST /api/admin/staff': { body: person, asks: 'POST /functions/v1/staff-accounts', answers: { 'staff-accounts': { id, token: 'once', type: 'invite' } },
@@ -231,7 +254,7 @@ const watch = (message: unknown) => (message as { fastify: FastifyInstance }).fa
 async function send(route: string, settings: Case, change: Request = {}) {
   const [method, pattern] = route.split(' ');
   const { url = settings.url ?? pattern, body = settings.body, cookie = settings.cookie ?? session, type = settings.type } = change;
-  turnstile = pattern.split('/').at(-1)!;
+  turnstile = pattern === '/api/check-in/search' ? 'check-in' : pattern.split('/').at(-1)!;
   return createApi(env).inject({
     method: method as 'GET', url: url === '/not-an-id' ? pattern.replace(/:\w+/g, '1') : url,
     headers: { origin: site.url, ...(cookie && { cookie }), ...(type && { 'content-type': type }) },
@@ -245,6 +268,12 @@ beforeAll(async () => {
   await createApi(env).ready();
   unsubscribe('fastify.initialization', watch);
   (cases['POST /api/subscribe/confirm'].body as { confirmation: string }).confirmation = await issueToken('jane@example.test', confirmationKey);
+  const search = 'POST /api/check-in/search';
+  // Its own event, because the website keeps a guest list for a moment.
+  services({ ...cases[search].answers, walk_in_door: { ...door, luma_event: 'evt-0' } });
+  site.turnstileSiteKey = 'test';
+  (cases['POST /api/check-in/pick'].body as { ref: string }).ref = (await send(search, cases[search])).json().matches[0].ref;
+  vi.unstubAllGlobals();
 });
 const siteKey = site.turnstileSiteKey;
 beforeEach(() => { site.turnstileSiteKey = 'test'; vi.spyOn(console, 'error').mockImplementation(() => {}); });
@@ -301,4 +330,13 @@ it('answers unknown endpoints with a message', async () => {
     const response = await createApi(env).inject({ url, headers: { cookie: session } });
     expect([response.statusCode, response.json()]).toEqual([404, { message: expect.any(String) }]);
   }
+});
+
+it('never gives development the keys of live services', () => {
+  const keys = ['LUMA_API_KEY', 'MAILCHIMP_API_KEY', 'RESEND_API_KEY', 'POST_FOR_ME_API_KEY'] as const;
+  const development = withoutLiveServices({ ...env, ...config.env.staging.vars, ENVIRONMENT: 'staging' });
+  for (const key of keys) expect(development[key]).toBeUndefined();
+  expect(development.RATE_LIMITER).toBe(env.RATE_LIMITER);
+  const production = withoutLiveServices({ ...env, ...config.vars });
+  for (const key of keys) expect(production[key]).toBe(env[key]);
 });

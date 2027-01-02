@@ -1729,6 +1729,8 @@ test('the directory switches between tabs and shortens long event lists', async 
 
   if (isMobile) await page.getByRole('button', { name: 'Toggle navigation' }).click();
   const sidebar = (await page.locator('.admin aside').boundingBox())!;
+  const label = (await page.locator('.admin aside .dev-label').boundingBox())!;
+  expect(label.x + label.width).toBeLessThanOrEqual(sidebar.x + sidebar.width - 10);
   const item = (await page.getByRole('navigation', { name: 'Administration' }).getByRole('link', { name: 'Directory' }).boundingBox())!;
   expect(item.x).toBe(sidebar.x);
   // The sidebar has a 1px border on desktop.

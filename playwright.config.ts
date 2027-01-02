@@ -20,7 +20,7 @@ export default defineConfig({
     timeout: 120000,
     env: { CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false', CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false' },
   }, {
-    command: `npm run dev -- --port ${vitePort} --strictPort`,
+    command: `npx vite --host 127.0.0.1 --port ${vitePort} --strictPort`,
     url: viteURL,
     env: { THIRD_SPAECE_DEV_WORKER_URL: baseURL },
   }],

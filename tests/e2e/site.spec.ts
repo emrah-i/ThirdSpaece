@@ -778,7 +778,7 @@ test('all page layouts fit their viewport with prerendered headings', async ({ p
   const widths = browserName === 'chromium' && !isMobile ? [320,375,680,768,900,1024,1512] : [page.viewportSize()!.width];
   for (const width of widths) {
     await page.setViewportSize({ width, height: width >= 1400 ? 1200 : 850 });
-    for (const path of ['/', '/events', '/about', '/contact', '/confirm', '/privacy', '/terms', '/qr-code', '/unknown-page']) {
+    for (const path of ['/', '/events', '/about', '/contact', '/confirm', '/privacy', '/terms', '/qr-code', '/check-in', '/unknown-page']) {
       const response = await page.goto(path);
       expect(response?.status()).toBe(path === '/unknown-page' ? 404 : 200);
       expect(response?.headers()['x-robots-tag']).toContain('noindex');
@@ -837,6 +837,9 @@ test('all page layouts fit their viewport with prerendered headings', async ({ p
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), path + ' ' + width).toBeLessThanOrEqual(1);
       const mobile = width < 768;
       await expect(page.locator('.header-row')).toHaveCSS('height', mobile ? '60px' : '64px');
+      // The live site has no label, so the logo is measured without it.
+      await expect(page.locator('.topbar .dev-label')).toHaveText('dev');
+      await page.locator('.topbar .dev-label').evaluate(label => label.remove());
       const logo = (await page.locator('.wide-logo').boundingBox())!;
       expect(logo.width).toBeCloseTo(mobile ? Math.min(152, width * .46) : 184, 0);
       await expect(page.locator('.join-link')).toHaveCSS('font-size', '15px');
@@ -848,8 +851,10 @@ test('all page layouts fit their viewport with prerendered headings', async ({ p
       await expect.poll(() => footerLogo.evaluate((img: HTMLImageElement) => new URL(img.currentSrc, location.href).pathname))
         .toBe(width <= 940 ? '/brand/wide.svg' : '/brand/primary.svg');
       await expect(page.locator('footer .subscribe')).toHaveCount(0);
-      await expect(page.locator('#newsletter .subscribe')).toHaveCount(1);
-      await expect(page.locator('input[type=email]')).toHaveCount(['/contact', '/confirm'].includes(path) ? 2 : 1);
+      // Guests at the door only see the check-in page's own fields.
+      const newsletter = path === '/check-in' ? 0 : 1;
+      await expect(page.locator('#newsletter .subscribe')).toHaveCount(newsletter);
+      await expect(page.locator('input[type=email]')).toHaveCount(['/contact', '/confirm'].includes(path) ? 2 : newsletter);
       if (width >= 1264) await expect(page.locator('.header-row')).toHaveCSS('width', '1200px');
       await expect(page.locator('.topbar')).toHaveCSS('width', width + 'px');
       await expect(page.locator('.topbar')).toHaveCSS('box-shadow', /inset/);

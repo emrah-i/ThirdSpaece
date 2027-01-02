@@ -44,6 +44,7 @@
 .admin .admin-settings { display: grid; gap: 16px; padding-block: clamp(14px, 1.5vw, 20px); }
 .admin .admin-settings > :is(h2, p) { margin: 0; padding: 0; }
 .admin-settings > .button { justify-self: end; }
+.admin-settings-fields { display: grid; gap: 16px; min-width: 0; }
 .admin-settings-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 360px); align-items: start; gap: 24px; }
 @media (max-width: 1000px) { .admin-settings-columns { grid-template-columns: minmax(0, 1fr); } }
 /* The label on one line, then all four font sizes on the next. */
@@ -83,6 +84,15 @@
   text-transform: uppercase;
   letter-spacing: .05em;
 }
+/* A page for the wall, white like the paper it prints on. */
+.walk-in-poster {
+  display: grid; justify-items: center; gap: 16px; padding: 28px 20px; border-radius: 12px; background: white; color: black; text-align: center;
+  > img:first-child { width: 170px; height: auto; filter: brightness(0); }
+  > strong { font: 700 2rem/1.1 var(--font-display); }
+  > span { font-size: 1.125rem; overflow-wrap: anywhere; }
+  > .walk-in-code { width: min(100%, 220px); height: auto; }
+  > ol { margin: 0; padding-left: 1.4em; list-style: decimal; text-align: left; line-height: 1.6; }
+}
 /* Specific enough to beat the general dialog image rule, so the preview and the print match. */
 .attendance-print { display: none; }
 @media (max-width: 560px) {
@@ -112,6 +122,13 @@
   }
   body:has(.attendance-print) > :not(:has(.attendance-print)) { display: none !important; }
   .attendance-print { display: block !important; }
+  .attendance-print .walk-in-poster {
+    align-content: center; gap: 30px; min-height: 96vh; padding: 0;
+    > img:first-child { width: 280px; }
+    > strong { font-size: 3.75rem; }
+    > :is(span, ol) { font-size: 1.5rem; }
+    > .walk-in-code { width: 4.5in; }
+  }
   .attendance-print .attendance-tag { margin: 0; break-inside: avoid; }
   .attendance-print .attendance-tag:not(:last-child) { break-after: page; }
 }

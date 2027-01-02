@@ -34,7 +34,7 @@ npx playwright test responsive --project=chromium
    - the Featured Events selectors on the dashboard
    - typing in a new, draft or scheduled event
    - Sync from Luma
-4. Local previews (`npm run dev`) use the **live** database, so rule 3 applies there too.
+4. Local previews (`npm run dev`) use the development database, with events copied from production and made-up guests. Its Owner account is real, so rule 2 applies there too. Nothing done there reaches production, Luma, Mailchimp, Resend or Post for Me.
 
 ## What is covered
 
@@ -43,12 +43,15 @@ npx playwright test responsive --project=chromium
 | API endpoints | `tests/api.test.ts` | Every endpoint: a request that works, bad input, signed out, and a backend that is down. Adding an endpoint without a case fails the test |
 | API behavior | `tests/worker.test.ts`, `admin`, `attendance`, `subscribers`, `social`, `access` | The details of each feature |
 | Permissions | `tests/permissions.test.ts` | Every migration applied to an in-memory Postgres, then each permission against the real policies |
+| Two databases | `npm run db:check` | Both hosted databases have every migration and exactly the same schema. Also runs at the start of `npm run dev` and before a push to `main` |
+| Copy from production | `tests/copyProduction.test.ts` | Two in-memory databases: no guest, account, Luma link or hidden address is copied, production is unchanged, and work in development stays |
 | Style rules | `tests/styles.test.ts` | Reds and greens come from shared tokens, and no browser pop-ups are used in the portal |
 | Consistency | `tests/e2e/consistency.spec.ts` | All modals, delete buttons, red text, primary buttons and gray buttons match each other as displayed |
 | Responsive | `tests/e2e/responsive.spec.ts` | Every public and admin page from 320 to 1920px, plus iPad portrait and landscape |
 | Links | `tests/e2e/links.spec.ts` | Internal links, `#` targets, redirects, the sitemap of the production build, external link safety, and social links against `site.json` |
 | Loading | `tests/e2e/loading.spec.ts` | Admin skeletons, failed loads and Retry, layout shift, and that every homepage and About image loads. `site.spec.ts` covers the public skeletons, empty states, Try Again and posters |
 | Public pages | `tests/e2e/site.spec.ts` | Events, filters, profiles, forms, galleries, keyboard use and motion |
+| Walk-ins | `tests/walkIns.test.ts`, `tests/e2e/check-in.spec.ts`, `tests/e2e/walk-in-code.spec.ts` | The database functions against the real policies, the Luma search and sign-up, the page on a phone, and the QR code in the portal. The `Check-In` folder has its own tests: `npm test` there uses the whole app in Chrome, from sign-in and name tag defaults to scanning, walk-ins, outages and the labels sent to the printer |
 | Admin tools | `tests/e2e/admin`, `access`, `attendance`, `subscribers`, `social` | Every tool, from sign-in to publishing |
 | Live data | `scripts/check-live-data.mjs` | Dates, days, agendas, images, links, hidden addresses and event pages |
 
@@ -133,7 +136,7 @@ where not e.published or e.archived_at is not null or e."end" <= now();
 select id, title from events where "locationHidden" and venue is not null;
 ```
 
-Compare `select version, name from supabase_migrations.schema_migrations order by version` with `supabase/migrations`. Versions can differ, but every name should be there. `require_admin_mfa` was replaced by `staff_roles`, so it can be missing.
+Run `npm run db:check`. It compares the migrations and the whole schema of both databases, and changes nothing.
 
 ### Real deliveries
 
@@ -144,3 +147,4 @@ Only with a mailbox you control, after a release:
 3. Unsubscribe from that email.
 4. Sync one real Luma event and print three name tags together.
 5. Publish one test post to each network, then delete it there.
+6. Start the Check-In app for a test event. Scan one real ticket twice, find the same guest on the walk-in page, and sign up once. Three name tags print: one for the ticket, one for the search and one for the sign-up.

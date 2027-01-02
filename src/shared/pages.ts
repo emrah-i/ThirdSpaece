@@ -8,6 +8,7 @@ export const pages = {
   '/terms': ['Terms of Use | Third Spæce', 'Terms for using the Third Spæce website and registering for events through Luma.'],
   '/confirm': ['Confirm Your Email | Third Spæce', 'Confirm your email to receive Third Spæce event announcements.'],
   '/qr-code': ['QR Code | Third Spæce', 'Scanned a Third Spæce QR code? You’re in the right place.'],
+  '/check-in': ['Event Check-In | Third Spæce', 'Check in to a Third Spæce event and get your name tag.'],
   '/404': ['Page Not Found | Third Spæce', 'Find your way back to Third Spæce events and community.'],
 } as const;
 export type Route = keyof typeof pages;

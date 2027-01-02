@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Open [the development site](http://127.0.0.1:5173). Vite runs Fastify on the same port using the staging Supabase settings. One terminal is enough. In Vite and local Worker previews, event links and QR codes use the current loopback address and port. Production builds use `https://thirdspaece.com`. Generate public QR codes on the official site.
+Open [the development site](http://127.0.0.1:5173). It starts by [copying production’s events](#copying-production-into-development), and shows **dev** beside the logo on the site and in the portal. Vite runs Fastify on the same port using the staging Supabase settings. One terminal is enough. In Vite and local Worker previews, event links and QR codes use the current loopback address and port. Production builds use `https://thirdspaece.com`. Generate public QR codes on the official site.
 
 For a prerendered Cloudflare preview, run `npm run build:preview && npm run dev:worker` and open [the Worker](http://127.0.0.1:8787). To route Vite through that running Worker, use `THIRD_SPAECE_DEV_WORKER_URL=http://127.0.0.1:8787 npm run dev`.
 
@@ -19,7 +19,52 @@ Loopback staging validates synthetic submissions without sending messages, writi
 
 ## Supabase events
 
-Both Worker environments use the hosted ThirdSpaece project via `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in `wrangler.json`. No local database or Docker setup is needed. For a new hosted project, apply all SQL files in `supabase/migrations` in order through the Supabase SQL Editor and update both variables for the intended environment. Apply the event_save_version migration before rolling out draft autosave. It preserves the original save function for older clients. Apply the scheduled_event_publication migration before enabling scheduling. Apply the event_expectations migration before deploying the event feed that selects `whatToExpect`. Apply the `event_tools` migration before deploying the updated event feed and editor. It assigns permanent links to existing published events without reseeding. Apply the `venue_profiles` migration to publish venue descriptions and photos. Until then, only venues with social links open a profile, without either.
+There are two hosted Supabase projects with the same schema and separate data:
+
+| Project | Used by | Settings in `wrangler.json` |
+| --- | --- | --- |
+| **ThirdSpaece** (development) | `npm run dev`, local previews, staging, `npm run seed` | `env.staging.vars` |
+| **ThirdSpaece Production** | thirdspaece.com and the Check-In app | top-level `vars` |
+
+No local database or Docker setup is needed. Accounts and Auth settings belong to one project and are never copied.
+
+### Copying production into development
+
+`npm run dev` first copies what changed in production, here and in the `Check-In` folder. `npm run db:copy` does only that. Both use the sign-in from `npx supabase login`. Without it or without internet, `npm run dev` says so and starts with what development has.
+
+| Copied | Changed on the way | Never copied |
+| --- | --- | --- |
+| Events (drafts and archived ones too), agendas, photos, featured events | Luma links are removed | Guests, attendance and check-ins |
+| Hosts, vendors, collaborators, speakers and venues | The street of a venue whose address is always hidden becomes 123 Sample Street | Staff accounts, the Owner and who created an event |
+| Templates, staff roles | Each event gets made-up guests, as many of each status as it really has | Walk-in codes and requests, subscribers and social posts |
+| Name tag defaults, once they change in production | | |
+
+- **Production is only read.** Every query to it runs in the Supabase tool’s read-only mode, and the script can only write to the development project.
+- **Your work in development stays.** An item is copied again only when it changes in production, which replaces any edits you made to that item. Things you create in development are never touched. Something deleted in production is removed here too, unless an event of yours uses it, and a copy you delete comes back at the next start.
+- **No live services.** With the development database, the server ignores the keys for Luma, Mailchimp, Resend and Post for Me, even if they are set (`withoutLiveServices` in `src/server/env.ts`).
+
+Development remembers what it copied in `production_copy.items`, outside the shared schema. When you add a table or a private field, decide in `scripts/copy-production.mjs` whether it may be copied.
+
+### Changing the schema
+
+The SQL files in `supabase/migrations` are the only source for both databases. Never change a table in the Supabase dashboard. Sign in once with `npx supabase login`, then:
+
+1. `npm run db:new -- add_event_notes` creates the next file. Write the SQL in it.
+2. `npm run db:push -- development` tries it on development only. This step is optional.
+3. `npm run db:push` applies it to development, then to production, and compares every table, policy, function and permission in both. If a migration fails on development, it is rolled back and production isn’t touched.
+
+`npm run db:check` only compares, and lists what differs. It also runs by itself:
+
+- **When you start `npm run dev`**, here or in the `Check-In` folder. A difference is a warning, and the site starts anyway.
+- **Before every `git push` to `main`.** The push stops if either database is behind the migrations or they differ, because pushing `main` puts the site live. `npm ci` turns this on (`.githooks/pre-push`).
+
+`npm run deploy` runs `db:push` first. On GitHub, `.github/workflows/database.yml` does the same after every push to `main` that changes a migration, and checks for manual changes once a week. It needs the repository secret `SUPABASE_ACCESS_TOKEN`. Migrations should only add things while the previous release is live.
+
+The schema is managed with the Supabase CLI rather than an ORM such as Prisma. Most of it is row level security policies, functions and grants, which Prisma can’t describe, and the Worker reads data as the signed-in person so those rules apply.
+
+### Notes on earlier migrations
+
+These notes are for installations that predate the two projects. Both hosted projects already have these migrations. Apply the event_save_version migration before rolling out draft autosave. It preserves the original save function for older clients. Apply the scheduled_event_publication migration before enabling scheduling. Apply the event_expectations migration before deploying the event feed that selects `whatToExpect`. Apply the `event_tools` migration before deploying the updated event feed and editor. It assigns permanent links to existing published events without reseeding. Apply the `venue_profiles` migration to publish venue descriptions and photos. Until then, only venues with social links open a profile, without either.
 
 For existing installations, apply `event_legacy_slug` first. Deploy the updated reader to both Worker environments and verify event details before applying `event_hex_slugs` in one transaction. The second migration converts every reserved address and retains date links as redirects. Keep the legacy-aware reader deployed after conversion. Apply `20261221180000_event_collaborators.sql` before deploying the collaborator editor and event feed.
 
@@ -29,19 +74,25 @@ Apply `20261225120000_event_venue_links.sql` before running or deploying the ver
 
 Apply `20261228120000_event_days.sql` before running or deploying the version with multi-day events. Its event feed selects the new `days` column. The migration only adds to the database, and the previous release ignores the column. Don’t publish a multi-day event until the new version is live, because the previous release shows only its first date. An older open editor is told to reload instead of overwriting a multi-day event.
 
-Apply `20261221214000_event_attendance.sql` before deploying the Attendance page. Then apply `20261229120000_attendance_name_match.sql`, which comes after `staff_roles`. It lets a sync recognize someone added by hand without an email when one person on each list has the same first and last name. The previous release keeps working with it. Set `LUMA_API_KEY` as a Worker secret for the calendar that owns the events. For local Wrangler testing, set the same key in the gitignored `.dev.vars` file. The roster, editing, exports, and name tags work without a Luma link.
+Apply `20261221214000_event_attendance.sql` before deploying the Attendance page. Then apply `20261229120000_attendance_name_match.sql`, which comes after `staff_roles`. It lets a sync recognize someone added by hand without an email when one person on each list has the same first and last name. The previous release keeps working with it. Set `LUMA_API_KEY` as a Worker secret for the calendar that owns the events. Local previews use the development database, which never gets this key. The roster, editing, exports, and name tags work without a Luma link.
 
 From the admin dashboard or Events list, open an event’s **⋯** menu and choose **Attendance**. **Sync from Luma** brings in guests and check-ins from the event’s Registration URL, so set it to the Luma link in the event editor. Anything edited here stays as it is, and the other fields follow Luma. After the first sync, the roster stays with that Luma event. For name tags, use the Brother driver and select a label that matches the size shown in the dialog, 60 × 86 mm landscape by default, at actual size in the print dialog. The 62 mm continuous roll (DK-2205) with an 86 mm length fits it. Print a test label before event day.
 
 Select guests by clicking their rows, then choose **Print Name Tags** to print one label each with the same settings. Browsers don’t report whether a print was cancelled, so once the print window closes, choose **Mark Checked In** or **Not Checked In**. Guests who are already checked in aren’t asked about. The **⋯** menu marks one guest as attended or unattended. A guest checked in on Luma is marked attended again at the next sync. Apply `20270103120000_mark_attendance.sql` before deploying this version. Without it, name tags print but nobody is checked in. The previous release ignores the new function.
 
-The Owner sets the default label size, orientation and font sizes under **Admin**, **Settings** (`/admin/access/settings`). They apply to everyone who prints name tags, and each tag can still be adjusted before printing. Apply `20270102120000_name_tag_defaults.sql` before deploying this version. Without it, name tags use the standard sizes and the Settings page can’t load. The previous release ignores the new table.
+The Owner sets the name tag defaults under **Admin**, **Settings** (`/admin/access/settings`) or in the Check-In app’s **Settings**, which save to the same place: full or first name, whether the role, job title and company show, and the label size, orientation and font sizes. They apply to everyone who prints name tags, and each tag can still be adjusted before printing. Apply `20270102120000_name_tag_defaults.sql` before deploying this version. Without it, name tags use the standard sizes and the Settings page can’t load. The previous release ignores the new table.
+
+The `Check-In` app in the folder next to this one scans Luma tickets and prints name tags at the door. It imports the admin API, the Attendance page and the name tag components from here, so run `npm run check` and `npm test` there too after changing them.
+
+Guests without a ticket use `/check-in`, opened by an event’s walk-in QR code. They find themselves on the Luma guest list or sign up, and the Check-In app prints their name tag. Create the code with **Walk-In QR Code** on the event’s Attendance page. Only the live website creates it, while local previews and the Check-In app can only show it. The page works only while the Check-In app is running for that event. It shows a first name and last initial, and never an email address.
+
+Run `npm run db:push` before deploying this version, to apply `20270104120000_walk_ins.sql`. Without it, the QR code and the page show errors, and everything else works. The page needs the `LUMA_API_KEY` Worker secret, and `wrangler.json` adds the `DOOR_LIMITER` limit of 60 requests a minute for one address, because everyone at a venue can share one. Requests lose their personal details as soon as the app answers, and unanswered ones are deleted the next time check-in starts after a day.
 
 ### Administrator access
 
-Visit [the local admin portal](http://127.0.0.1:5173/admin) directly. Protected pages redirect to `/admin/login` and return to the requested page after sign-in. Bookmark `/admin/templates`, `/admin/events`, `/admin/events/new`, `/admin/events/archived`, `/admin/hosts`, `/admin/vendors`, `/admin/collaborators`, `/admin/venues`, `/admin/speakers`, `/admin/subscribers` or `/admin/access`. Existing event editors use `/admin/events/:id/edit` and `/admin/events/:id/duplicate`. Public navigation and the sitemap omit this page. Local admin edits affect the same hosted data as production. Remote staging rejects admin writes.
+Visit [the local admin portal](http://127.0.0.1:5173/admin) directly. Protected pages redirect to `/admin/login` and return to the requested page after sign-in. Bookmark `/admin/templates`, `/admin/events`, `/admin/events/new`, `/admin/events/archived`, `/admin/hosts`, `/admin/vendors`, `/admin/collaborators`, `/admin/venues`, `/admin/speakers`, `/admin/subscribers` or `/admin/access`. Existing event editors use `/admin/events/:id/edit` and `/admin/events/:id/duplicate`. Public navigation and the sitemap omit this page. Local admin edits change the development database, not the live site. Remote staging rejects admin writes.
 
-`operations@thirdspaece.com` is the **Owner**: it has every permission and is the only account that can open **Admin**. The database allows one Owner, recorded in `public.event_admins`. For a fresh project, create and confirm the account in [Supabase Auth](https://supabase.com/dashboard/project/dneoxwjdlfpdiermrkhl/auth/users), then run `supabase/authorize-admin.sql` once in that project's SQL Editor. Recreating a deleted Owner account requires a new grant. Recover the Owner's own password or authenticator in Supabase Auth.
+`operations@thirdspaece.com` is the **Owner** in production, and `dev@thirdspaece.com` in development. Each has its own password and authenticator. The Owner has every permission and is the only account that can open **Admin**. The database allows one Owner, recorded in `public.event_admins`. For a fresh project, create and confirm the account in Supabase Auth ([development](https://supabase.com/dashboard/project/dneoxwjdlfpdiermrkhl/auth/users), [production](https://supabase.com/dashboard/project/chzkuqppdejcexiitqyj/auth/users)), then run `supabase/authorize-admin.sql` once in that project's SQL Editor. Recreating a deleted Owner account requires a new grant. Recover the Owner's own password or authenticator in Supabase Auth.
 
 Sign in with email and password, then scan the QR code in an authenticator app and enter its six-digit code. The manual setup key works if you cannot scan. Finish within five minutes or restart sign-in. Future sign-ins require a fresh code. The portal uses HttpOnly cookies and checks the person's account, role and Supabase MFA assurance on each protected request. Using the portal renews the session, at most every five minutes, so nobody is signed out while they work. An untouched page runs out after the access token expiry set in Supabase (one hour by default), and everyone enters a new code after 12 hours (`longest` in `src/server/admin.ts`). If the session expires during editing, sign in again in the dialog to keep unsaved work.
 
@@ -68,7 +119,7 @@ Creating accounts requires the Supabase secret key, so it happens in the `staff-
 To roll this out on an existing project:
 
 1. Back up the database. Apply `event_collaborators`, `event_attendance` and then `20261224120000_staff_roles.sql`. The previous Worker release keeps working. The last migration requires MFA for all administrator data, so skip `require_admin_mfa` if it was never applied. The Owner must already have an authenticator.
-2. Deploy the function with JWT verification on: `npx supabase functions deploy staff-accounts --project-ref dneoxwjdlfpdiermrkhl`.
+2. Deploy the function with JWT verification on: `npx supabase functions deploy staff-accounts --use-api --remote=<project ref>`, once for each project.
 3. Deploy the Worker. This release cannot sign anyone in, locally or in production, until step 1 is done.
 4. In Supabase Auth, turn off new sign-ups, turn on leaked password protection, and set **Email OTP expiration** to 86400 seconds so invitations last a day.
 5. Invite a test person with a limited role and confirm what they can see.
@@ -123,7 +174,7 @@ Event and template editors, previews and directory forms have their own admin UR
 - Preview the event page, homepage card and calendar row on desktop or mobile. Event Poster defaults to showing the full image in a 4∶5 frame. Adjust fit, zoom and position before downloading a 1080 × 1350 PNG from the public page.
 - Event Photos accepts up to 20 uploads. Select a photo’s caption or alternative text to edit it, use the arrows to arrange the gallery, and tick Homepage to offer it for the homepage. Only published, ended events show their galleries publicly. The homepage uses the ten newest selections in event and gallery order, filling gaps with community photos.
 - Add agenda activities by clock time once the day has a start and end time. Each day of a multi-day event has its own agenda. Moving a day’s start time moves its activities. Calendar downloads have one entry per day. Google and Outlook links can add only one entry, so its description lists the daily times. Reminders are display alerts in downloaded `.ics` files. Google and Outlook web links use the recipient's calendar settings. The site sends no reminder messages.
-- Choose a site photo or upload a JPEG, PNG or WebP up to 5 MB. The first upload creates the private `event-media` Storage bucket. A file is publicly readable only while referenced by a live or past public event. Removing a reference keeps the file in Storage.
+- Choose a site photo or upload a JPEG, PNG or WebP up to 5 MB. Uploads go to the private `event-media` Storage bucket. A file is publicly readable only while referenced by a live or past public event. Removing a reference keeps the file in Storage.
 
 ### Archived events
 
@@ -131,7 +182,7 @@ Once an event ends, including an unpublished draft, archive it before deleting i
 
 ### Seed commands
 
-Create a gitignored `.env` at the project root with `SUPABASE_SECRET_KEY` from the project's API Keys settings (a server-only `sb_secret_…` key). Never give this key to the Worker or browser. The scripts use the staging project URL by default. To target another hosted project, set `SUPABASE_URL` in the same file and use its matching secret key.
+Create a gitignored `.env` at the project root with `SUPABASE_SECRET_KEY` from the project's API Keys settings (a server-only `sb_secret_…` key). Never give this key to the Worker or browser. The scripts use the staging project URL by default. They refuse to run against production. To target another hosted project, set `SUPABASE_URL` in the same file and use its matching secret key.
 
 - `npm run seed` replaces the sample rows and keeps real events. Dates are recalculated in America/New_York for four upcoming and eight past events. It also adds three archived events and three templates, which only appear in the admin portal. A template you already have with the same name is kept.
 - `scripts/sample-variations.sql` adds one example of every kind of event and directory entry. Run it in the Supabase SQL editor after `npm run seed`. Running it again rebuilds the events whose ID starts with `sample-mix-` and moves their dates to today.

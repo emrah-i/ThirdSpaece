@@ -1,11 +1,12 @@
 import { createSignal, onMount, Show } from 'solid-js';
 import { invitePath, login } from '../shared/adminRoutes';
+import { DevLabel } from '../components/DevLabel';
 import { Icon } from '../components/Icon';
 import { api } from './editor';
 
 type Invite = { token_hash?: string; type?: string };
 
-export const Logo = () => <img src="/brand/wide.svg" width="172" height="29" alt="Third Spæce" />;
+export const Logo = () => <div class="logo-row"><img src="/brand/wide.svg" width="172" height="29" alt="Third Spæce" /><DevLabel /></div>;
 
 export function SignIn(props: { onSuccess: () => void | Promise<void>; invite?: Invite }) {
   let invite = props.invite;

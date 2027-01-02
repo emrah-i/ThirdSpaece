@@ -80,7 +80,7 @@
 }
 .admin-auth,.admin-editor,.admin-editor section,.admin main { display: grid; align-content: start; gap: 20px; min-width: 0; }
 .admin-auth { width: min(420px,100%); padding: clamp(18px,3vw,30px); box-shadow: 0 20px 80px #0003; }
-.admin-auth > img:first-child { margin-bottom: 18px; }
+.admin-auth > .logo-row { margin-bottom: 18px; }
 .admin-auth { grid-template-columns: minmax(0,1fr); }
 .admin-auth .admin-qr { justify-self:center; background:white; padding:8px; border-radius:8px; max-width:100%; height:auto; }
 .admin-auth summary { cursor:pointer; color:var(--color-space-blue); }
@@ -89,7 +89,9 @@
 .admin-auth h1 { font-size: 2rem; }
 .admin-auth .text-link { justify-self:center; color:white; }
 .admin aside { overflow-y:auto; background: #090a0c; border-right: 1px solid var(--line); padding: 36px 18px; position: sticky; top: 0; height: 100svh; }
-.admin aside img { margin-left: 12px; }
+.admin aside .logo-row { margin-left: 12px; }
+/* Both fit beside each other in the sidebar. */
+.admin aside .logo-row:has(.dev-label) { gap:8px; > img { width:140px; } > .dev-label { font-size:1.25rem; } }
 .admin aside:has(nav) { display:flex; flex-direction:column; }
 .admin nav { display: flex; flex:1 0 auto; flex-direction:column; gap: 2px; margin: 42px -18px 0; }
 .admin nav :is(a,button) { display: flex; width: 100%; align-items: center; gap: 14px; text-align:left; padding: 12px 30px; color: #c6cbd2; }
@@ -423,7 +425,7 @@
 .admin-unlock { width:min(400px,100vw - 24px); }
 .admin-unlock::backdrop { background:#0b0c0e; }
 .admin-unlock .admin-auth { width:100%; padding:0; border:0; background:none; box-shadow:none; }
-.admin-unlock .admin-auth > img:first-child { display:none; }
+.admin-unlock .admin-auth > .logo-row { display:none; }
 .admin-unlock .admin-auth h1 { font-size:1.625rem; }
 .admin-dialog input[type=range] { width:100%; }
 .admin-dialog fieldset:disabled :is(input,textarea,select,.upload) { opacity:.75; cursor:default; }
@@ -447,7 +449,7 @@
   .admin-messages { left:0; }
   /* The open menu covers pop-up messages. */
   .admin aside { height:auto; padding:18px; z-index:6; border-bottom:1px solid var(--line); }
-  .admin aside img { margin:0; width:150px; }
+  .admin aside .logo-row { margin:0; > img { width:150px; } }
   .admin-menu { display:grid; place-items:center; width:40px; height:40px; }
   .admin nav:not(.expanded) { display:none; }
   .admin nav :is(a,button) { padding-inline:18px; }

@@ -1,9 +1,10 @@
-import { createSignal, For, onCleanup, onMount } from 'solid-js';
+import { createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import type { Route } from './shared/pages';
 import site from './content/site.json';
 import Home from './pages/Home';
 import { About, Contact, Events, Policies, Missing, QrCode } from './pages/Supporting';
-import { Confirm, Newsletter } from './components/Forms';
+import { CheckIn, Confirm, Newsletter } from './components/Forms';
+import { DevLabel } from './components/DevLabel';
 import { Icon } from './components/Icon';
 import { EventDetails } from './components/EventDetails';
 
@@ -29,7 +30,10 @@ function Header(props: { path: Route }) {
     if (open() && e.key === 'Escape') { setOpen(false); toggle.focus(); }
   }}>
     <div class="shell header-row">
-      <a href="/" aria-label="Third Spæce home"><img class="wide-logo" src="/brand/wide.svg" alt="Third Spæce" width="184" height="31"/></a>
+      <div class="logo-row">
+        <a href="/" aria-label="Third Spæce home"><img class="wide-logo" src="/brand/wide.svg" alt="Third Spæce" width="184" height="31"/></a>
+        <DevLabel/>
+      </div>
       <div class="contents">
         <button ref={toggle} class="menu-toggle" aria-controls="primary-nav" aria-expanded={open()}
           aria-label={open() ? 'Close menu' : 'Open menu'} onClick={() => { toggle.focus(); setOpen(!open()); }}>
@@ -80,6 +84,7 @@ function Page(props: {path: Route}) {
     case '/privacy': return <Policies privacy/>;
     case '/terms': return <Policies/>;
     case '/qr-code': return <QrCode/>;
+    case '/check-in': return <CheckIn/>;
     case '/confirm': return <Confirm/>;
     default: return <Missing/>;
   }
@@ -90,12 +95,15 @@ export default function App(props: { path: Route }) {
     <a class="skip" href="#main">Skip to content</a>
     <Header path={props.path}/>
     <main id="main" tabindex="-1" class="atmosphere" classList={{
-      'full-grain': ['/', '/events', '/event-detail', '/about', '/contact', '/qr-code'].includes(props.path),
+      'full-grain': ['/', '/events', '/event-detail', '/about', '/contact', '/qr-code', '/check-in'].includes(props.path),
     }}>
       <Page path={props.path}/>
-      <div id="newsletter" tabindex="-1" class="shell newsletter-section block-space border-t border-charcoal">
-        <Newsletter/>
-      </div>
+      {/* At the door, a second email field would only confuse people who are checking in. */}
+      <Show when={props.path !== '/check-in'}>
+        <div id="newsletter" tabindex="-1" class="shell newsletter-section block-space border-t border-charcoal">
+          <Newsletter/>
+        </div>
+      </Show>
     </main>
     <Footer/>
   </div>;

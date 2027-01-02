@@ -1,14 +1,14 @@
-import { createSignal, For, onCleanup, onMount, Show, type JSX } from 'solid-js';
-import { emailAddress, isToken, proposals, readInquiry, topics } from '../shared/forms';
+import { createSignal, For, Match, onCleanup, onMount, Show, Switch, type JSX } from 'solid-js';
+import { emailAddress, isToken, isWalkInCode, proposals, readInquiry, topics, type WalkInMatch, type WalkInState } from '../shared/forms';
 import site from '../content/site.json';
 import { loadTurnstile } from './turnstile';
 import { Icon } from './Icon';
 
 const siteKey = import.meta.env.MODE === 'production' ? site.turnstileSiteKey : '';
-type Action = 'inquiries' | 'subscribe' | 'confirm';
-type ResponseData = { message?: string; accepted?: boolean; preview?: boolean; unsubscribed?: boolean };
+type Action = 'inquiries' | 'subscribe' | 'confirm' | 'check-in';
+type ResponseData = { message?: string; accepted?: boolean; preview?: boolean; unsubscribed?: boolean; matches?: WalkInMatch[]; more?: boolean };
 
-function RequestForm(props: { action: Action; label: string; children?: JSX.Element; confirmation?: string; onExpired?: () => void; onConfirmed?: () => void }) {
+function RequestForm(props: { action: Action; label: string; children?: JSX.Element; confirmation?: string; details?: Record<string, string>; endpoint?: string; onExpired?: () => void; onConfirmed?: (result: ResponseData) => void }) {
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal('');
   const [success, setSuccess] = createSignal('');
@@ -71,6 +71,7 @@ function RequestForm(props: { action: Action; label: string; children?: JSX.Elem
       || !target.required) return true;
     const message = target.name === 'email' ? 'Enter a valid email address'
       : target.name === 'name' ? 'Enter your name'
+      : target.name === 'query' ? 'Enter your name or email'
       : target.name === 'topic' ? 'Choose a reason for reaching out' : 'Enter a message';
     const valid = target.name === 'email' ? !!emailAddress(target.value) : !!target.value.trim();
     target.setAttribute('aria-invalid', String(!valid));
@@ -104,10 +105,10 @@ function RequestForm(props: { action: Action; label: string; children?: JSX.Elem
     delete data['cf-turnstile-response'];
     setBusy(true);
     try {
-      const endpoint = props.action === 'confirm' ? 'subscribe/confirm' : props.action;
+      const endpoint = props.endpoint ?? (props.action === 'confirm' ? 'subscribe/confirm' : props.action);
       const res = await fetch('/api/' + endpoint, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...data, key, token: challenge(), confirmation: props.confirmation }),
+        body: JSON.stringify({ ...data, key, token: challenge(), confirmation: props.confirmation, ...props.details }),
         signal: AbortSignal.timeout(26000),
       });
       const result: ResponseData = await res.json();
@@ -120,7 +121,8 @@ function RequestForm(props: { action: Action; label: string; children?: JSX.Elem
       } else if (result.unsubscribed) {
         setSuccess('This address was previously unsubscribed. Your preference is unchanged. Contact us if you’d like to rejoin.');
       } else {
-        if (props.action === 'confirm') props.onConfirmed?.();
+        props.onConfirmed?.(result);
+        if (props.action === 'check-in') return;
         const inquiry = props.action === 'inquiries' && readInquiry(data);
         const proposal = inquiry && proposals[inquiry.topic];
         setSuccess({
@@ -146,7 +148,7 @@ function RequestForm(props: { action: Action; label: string; children?: JSX.Elem
     onFocusIn={e => { if (e.target.matches('[aria-invalid=true]')) validate(e.target, true); }}
     onFocusOut={e => validate(e.target, true)}
     onInput={e => { if (e.target.matches('[aria-invalid=true]')) validate(e.target); }}
-    class={'form ' + props.action} aria-busy={busy()}>
+    class={'form ' + (props.action === 'check-in' ? 'inquiries' : props.action)} aria-busy={busy()}>
     <Show when={!success()} fallback={
       <div role="status"><p>{success()}</p>
         <Show when={props.action === 'confirm'}><a class="text-link mt-5" href="/events"><span class="link-label">Explore Events</span> <Icon name="arrow-right"/></a></Show>
@@ -229,6 +231,152 @@ export function InquiryForm() {
       <span id="message-count" classList={{ 'near-limit': length() >= 2700 }} aria-hidden="true">{length().toLocaleString('en-US')} / 3,000</span>
     </label>
   </RequestForm>;
+}
+
+const outcomes: Record<WalkInState | 'slow', [string, string]> = {
+  waiting: ['Checking You In…', 'Keep this page open. It only takes a moment.'],
+  done: ['You’re Checked In', 'Your name tag is printing. Pick it up at the door.'],
+  refused: ['We Couldn’t Check You In', 'Please see our team at the door. They’ll sort it out.'],
+  slow: ['This Is Taking Longer Than Usual', 'Your request is saved. Please see our team at the door.'],
+};
+
+/** For guests without a ticket, opened by an event's QR code. They find their registration or sign up, and get a name tag. */
+export function CheckIn() {
+  const [door, setDoor] = createSignal<{ title: string; open: boolean }>();
+  const [problem, setProblem] = createSignal<'' | 'missing' | 'offline'>('');
+  const [loading, setLoading] = createSignal(true);
+  const [signUp, setSignUp] = createSignal(false);
+  /** Every sign-up gets its own ID, which follows the request to the name tag. */
+  const [visit, setVisit] = createSignal('');
+  const [found, setFound] = createSignal<ResponseData>();
+  const [picking, setPicking] = createSignal(false);
+  const [error, setError] = createSignal('');
+  const [state, setState] = createSignal<WalkInState | 'slow'>();
+  let code = '';
+  let timer: number | undefined;
+  let stopped = false;
+  onCleanup(() => { stopped = true; clearTimeout(timer); });
+
+  async function load() {
+    setLoading(true);
+    setProblem('');
+    try {
+      const response = isWalkInCode(code) ? await fetch('/api/check-in/' + code, { signal: AbortSignal.timeout(10000) }) : undefined;
+      if (!response || response.status === 404) setProblem('missing');
+      else if (!response.ok) setProblem('offline');
+      else setDoor(await response.json());
+    } catch { setProblem('offline'); }
+    finally { setLoading(false); }
+  }
+  function choose(next: boolean) {
+    setSignUp(next);
+    setFound(undefined);
+    setError('');
+  }
+  function restart() {
+    setVisit(crypto.randomUUID());
+    choose(false);
+    setState(undefined);
+  }
+  onMount(() => {
+    code = new URLSearchParams(location.search).get('code') ?? '';
+    restart();
+    void load();
+  });
+
+  /** Follows a request until the door answers, for a minute and a half. */
+  function follow(id: string) {
+    const end = Date.now() + 90000;
+    setState('waiting');
+    async function look() {
+      try {
+        const response = await fetch('/api/check-in/status/' + id, { signal: AbortSignal.timeout(8000) });
+        if (response.ok && !stopped) setState((await response.json<{ state: WalkInState }>()).state);
+      } catch { /* asked again below */ }
+      if (stopped || state() !== 'waiting') return;
+      if (Date.now() > end) setState('slow');
+      else timer = window.setTimeout(look, 2000);
+    }
+    timer = window.setTimeout(look, 1500);
+  }
+  async function pick(match: WalkInMatch) {
+    setPicking(true);
+    setError('');
+    try {
+      const response = await fetch('/api/check-in/pick', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, ref: match.ref }), signal: AbortSignal.timeout(15000) });
+      const result: ResponseData = await response.json();
+      if (response.ok && result.accepted) follow(match.id);
+      else setError(result.message || 'Something went wrong. Please try again.');
+    } catch { setError('We couldn’t confirm your request. Check your connection and try again.'); }
+    finally { setPicking(false); }
+  }
+
+  return <section class="inner">
+    <div class="shell inquiry-page check-in-page">
+      <header class="page-intro title-glow">
+        <h1>Event <span class="text-space-blue">Check-In</span></h1>
+        <Show when={door()}>{door => <p class="lead check-in-event">{door().title}</p>}</Show>
+      </header>
+      <Switch>
+        <Match when={state()}>{now => <div class="check-in-state">
+          <div role="status"><h2>{outcomes[now()][0]}</h2><p>{outcomes[now()][1]}</p></div>
+          <Show when={now() !== 'waiting'}>
+            <button class="button" type="button" onClick={restart}>Check In Someone Else <Icon name="arrow-right"/></button>
+          </Show>
+        </div>}</Match>
+        <Match when={loading()}><p class="check-in-state" role="status">Loading…</p></Match>
+        <Match when={problem() === 'missing'}>
+          <div class="check-in-state"><div role="status"><h2>Scan the Code Again</h2><p>This check-in link isn’t valid. Scan the QR code at the door, or ask our team for help.</p></div></div>
+        </Match>
+        <Match when={problem() || !door()?.open}>
+          <div class="check-in-state">
+            <div role="status">
+              <h2>{problem() ? 'Check-In Didn’t Load' : 'Check-In Isn’t Open Yet'}</h2>
+              <p>{problem() ? 'Check your connection, then try again.' : 'Try again in a moment, or ask our team at the door.'}</p>
+            </div>
+            <button class="button" type="button" onClick={load}><Icon name="retry"/>Try Again</button>
+          </div>
+        </Match>
+        <Match when={visit()} keyed>{id => <>
+          <div class="check-in-choice" role="group" aria-label="How to check in">
+            <button type="button" aria-pressed={!signUp()} onClick={() => choose(false)}>I’m Registered</button>
+            <button type="button" aria-pressed={signUp()} onClick={() => choose(true)}>Sign Up</button>
+          </div>
+          <Show when={signUp()} fallback={<>
+            <RequestForm action="check-in" endpoint="check-in/search" label="Find Me" details={{ code }} onConfirmed={result => { setError(''); setFound(result); }}>
+              <label>Name or Email<input aria-describedby="check-in-query-error" name="query" placeholder="e.g. Avery or you@example.com" autocomplete="off" autocapitalize="words" spellcheck={false} required maxlength="254"/><FieldError id="check-in-query-error"/></label>
+            </RequestForm>
+            <div aria-live="polite">
+              <Show when={found()}>{found => <Show when={found().matches?.length} fallback={
+                <div class="check-in-matches"><p>We couldn’t find you on the guest list. Check the spelling, try your email address, or sign up.</p>
+                  <button class="text-link" type="button" onClick={() => choose(true)}><span class="link-label">Sign Up Instead</span> <Icon name="arrow-right"/></button></div>}>
+                <div class="check-in-matches">
+                  <h2>Choose Your Name</h2>
+                  <ul><For each={found().matches}>{match => <li>
+                    <button type="button" disabled={picking()} aria-label={'Check in ' + match.name} onClick={() => void pick(match)}><span>{match.name}</span><Icon name="arrow-right"/></button>
+                  </li>}</For></ul>
+                  <p>{found().more ? 'More people match. Add your last name, or use your email address.' : 'Not sure which one is you? Search for your email address instead.'}</p>
+                </div>
+              </Show>}</Show>
+              <Show when={error()}><p class="check-in-error" role="alert">{error()}</p></Show>
+            </div>
+          </>}>
+            <RequestForm action="check-in" label="Check In" details={{ id, code }} onConfirmed={() => follow(id)}>
+              <div class="form-pair">
+                <label>Full Name<input aria-describedby="inquiries-name-error" name="name" placeholder="e.g. Avery Johnson" autocomplete="name" required maxlength="100"/><FieldError id="inquiries-name-error"/></label>
+                <EmailField/>
+              </div>
+              <div class="form-pair">
+                <label>Job Title (Optional)<input name="jobTitle" placeholder="e.g. Designer" autocomplete="organization-title" maxlength="100"/></label>
+                <label>Company (Optional)<input name="company" placeholder="e.g. Neighborhood Studio" autocomplete="organization" maxlength="100"/></label>
+              </div>
+            </RequestForm>
+          </Show>
+        </>}</Match>
+      </Switch>
+    </div>
+  </section>;
 }
 
 export function Confirm() {

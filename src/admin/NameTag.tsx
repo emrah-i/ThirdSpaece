@@ -1,5 +1,5 @@
 import { createEffect, createSignal, For, onCleanup, onMount, Show, type JSX } from 'solid-js';
-import { fontSizes, nameTagSchema, type NameTagSettings } from '../shared/nameTag';
+import { fontSizes, nameTagSchema, type NameTagItems, type NameTagSettings } from '../shared/nameTag';
 
 export type NameTagContent = {
   name: string; role?: string; jobTitle?: string; company?: string;
@@ -72,4 +72,18 @@ export function NameTagFields(props: { tag: NameTagSettings; change: (part: Part
     </div>
     {props.children}
   </div>;
+}
+
+/** What a name tag says. Shared by the defaults and the Check-In app. */
+export function NameTagItemFields(props: { items: NameTagItems; change: (part: Partial<NameTagItems>) => void }) {
+  return <>
+    <div class="admin-switch" role="group" aria-label="Name Format">
+      <For each={[['full', 'Full Name'], ['first', 'First Name Only']] as const}>{([name, text]) =>
+        <button type="button" aria-pressed={props.items.name === name} onClick={() => props.change({ name })}>{text}</button>}</For>
+    </div>
+    <div class="admin-tools">
+      <For each={[['jobTitle', 'Show Job Title'], ['company', 'Show Company'], ['role', 'Show Role']] as const}>{([item, text]) =>
+        <label class="admin-check"><input type="checkbox" checked={props.items[item]} onChange={event => props.change({ [item]: event.currentTarget.checked })}/> {text}</label>}</For>
+    </div>
+  </>;
 }

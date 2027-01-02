@@ -19,12 +19,13 @@
     { "pattern": "www.thirdspaece.com", "custom_domain": true }
   ],
   "vars": {
-    "SUPABASE_URL": "https://dneoxwjdlfpdiermrkhl.supabase.co",
-    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_uhnGAw2ylLEFowisokTBAg_1swmghJ4",
+    "SUPABASE_URL": "https://chzkuqppdejcexiitqyj.supabase.co",
+    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_clFp7xKuuy_rWQ5QVlISTQ_yWcgj5va",
     "MAILCHIMP_AUDIENCE_ID": "86036915a6"
   },
   "ratelimits": [
-    { "name": "RATE_LIMITER", "namespace_id": "1004", "simple": { "limit": 10, "period": 60 } }
+    { "name": "RATE_LIMITER", "namespace_id": "1004", "simple": { "limit": 10, "period": 60 } },
+    { "name": "DOOR_LIMITER", "namespace_id": "1005", "simple": { "limit": 60, "period": 60 } }
   ],
   "env": {
     "staging": {

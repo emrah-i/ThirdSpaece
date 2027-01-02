@@ -7,7 +7,7 @@ import { brokenImages, portal, visit } from './helpers';
 const social = (host: string) => /(^|\.)(instagram|tiktok|youtube|x|facebook|linkedin)\.com$/.test(host);
 /** Either word keeps the other site from controlling this page. */
 const safe = /noopener|noreferrer/;
-const publicPages = ['/', '/events', '/about', '/contact', '/privacy', '/terms', '/confirm', '/qr-code', '/unknown-page'];
+const publicPages = ['/', '/events', '/about', '/contact', '/privacy', '/terms', '/confirm', '/qr-code', '/check-in', '/unknown-page'];
 
 test('every public link leads somewhere, and other sites open safely', async ({ page, request, browserName, isMobile }) => {
   test.skip(browserName !== 'chromium' || isMobile, 'Links are the same in every browser.');
@@ -83,7 +83,7 @@ test('the sitemap lists every page meant for search engines', async ({ browserNa
   const file = 'dist/client/sitemap.xml';
   test.skip(browserName !== 'chromium' || isMobile || !existsSync(file), 'Needs a production build.');
   const listed = [...readFileSync(file, 'utf8').matchAll(/<loc>(.*?)<\/loc>/g)].map(([, url]) => url);
-  const hidden = ['/404', '/confirm', '/qr-code', '/event-detail'];
+  const hidden = ['/404', '/confirm', '/qr-code', '/check-in', '/event-detail'];
   expect(listed).toEqual(Object.keys(sitePages).filter(path => !hidden.includes(path)).map(path => new URL(path, site.url).href));
 });
 

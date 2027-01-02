@@ -5,7 +5,7 @@ import {
   type Attendee, type AttendeeProfile, type AttendanceRoster, type GuestCounts,
 } from '../shared/attendance';
 import { isLumaUrl } from '../shared/events';
-import { nameTagDefaults, type NameTagSettings } from '../shared/nameTag';
+import { nameTagDefaults, type NameTagDefaults } from '../shared/nameTag';
 import { can, type Permission } from '../shared/permissions';
 import { Icon } from '../components/Icon';
 import { ActionMenu } from './ActionMenu';
@@ -17,6 +17,7 @@ import { Message } from './Messages';
 import { StatusWord } from './Status';
 import { AttendanceBadge } from './AttendanceBadge';
 import { exportAttendance } from './attendanceExport';
+import { WalkInCode } from './WalkInCode';
 import './attendance.css';
 
 type Organization = { kind: typeof affiliationKinds[number]; id: string; name: string; role: string };
@@ -107,6 +108,7 @@ export function Attendance(props: { event: AdminEvent; workspace: Workspace; end
   counted: (counts: GuestCounts) => void;
 }) {
   const path = 'events/' + props.event.id + '/attendance';
+  const [walkIns, setWalkIns] = createSignal(false);
   const may = (permission: Permission) => can(props.workspace.session, permission);
   const syncing = () => may('attendees.create') && may('attendees.update');
   const [roster, setRoster] = createSignal<AttendanceRoster>();
@@ -124,7 +126,7 @@ export function Attendance(props: { event: AdminEvent; workspace: Workspace; end
   const [undo, setUndo] = createSignal<Undo>();
   /** Guests whose tags printed but who could not be checked in. */
   const [missed, setMissed] = createSignal<string[]>([]);
-  const [tag, setTag] = createSignal<NameTagSettings>();
+  const [tag, setTag] = createSignal<NameTagDefaults>();
   const [query, setQuery] = createSignal('');
   const [filter, setFilter] = createSignal<'all' | 'attended' | 'waiting'>();
   const activeFilter = () => filter() ?? (props.ended ? 'attended' : 'waiting');
@@ -192,7 +194,7 @@ export function Attendance(props: { event: AdminEvent; workspace: Workspace; end
   onMount(() => {
     void run(load);
     // Name tags still print without the saved defaults, so the roster doesn't wait for them.
-    void api<NameTagSettings>('settings/name-tag').then(setTag, () => {
+    void api<NameTagDefaults>('settings/name-tag').then(setTag, () => {
       setTag(nameTagDefaults);
       setTagError('Your name tag defaults could not load. Name tags use the standard sizes until you reload the page.');
     });
@@ -290,12 +292,18 @@ export function Attendance(props: { event: AdminEvent; workspace: Workspace; end
         </p>
         <Show when={!lumaUrl() && syncing()}><p>To sync guests, add a Luma registration URL to this event.</p></Show>
       </div>
-      <Show when={may('attendees.create')}>
-        <button class="button" disabled={!roster() || busy()} onClick={() => setEditing('new')}>
-          <Icon name="plus" />Add Attendee
-        </button>
-      </Show>
+      <div class="admin-tools">
+        <Show when={lumaUrl()}>
+          <button class="admin-secondary" onClick={() => setWalkIns(true)}><Icon name="qr" />Walk-In QR Code</button>
+        </Show>
+        <Show when={may('attendees.create')}>
+          <button class="button" disabled={!roster() || busy()} onClick={() => setEditing('new')}>
+            <Icon name="plus" />Add Attendee
+          </button>
+        </Show>
+      </div>
     </div>
+    <Show when={walkIns()}><WalkInCode event={props.event} mayCreate={may('attendees.create')} close={() => setWalkIns(false)} /></Show>
     <Message tone="success" text={message()} close={() => setMessage('')}
       action={undo() && undoAction(undo()!)} />
     <Message tone="error" text={roster() && error() ? (missed().length ? people(missed()) + (missed().length === 1 ? ' isn’t' : ' aren’t') + ' checked in yet. ' : '') + error() : ''} close={() => setError('')}

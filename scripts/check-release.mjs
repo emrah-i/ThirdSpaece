@@ -6,12 +6,13 @@ import config from '../wrangler.json' with { type: 'json' };
 // The top level of wrangler.json is production, so a plain `wrangler deploy` ships the live site.
 const prod = config;
 const launch = [];
+if (prod.vars.SUPABASE_URL === prod.env.staging.vars.SUPABASE_URL) launch.push('Production must not use the development database.');
 if (!site.turnstileSiteKey) launch.push('Set the production Turnstile site key.');
 if (!prod.vars.MAILCHIMP_AUDIENCE_ID) launch.push('Set the Mailchimp audience ID.');
 if (!prod.routes.some(r => 'https://' + r.pattern === site.url)) launch.push('Fix the canonical domain.');
 if (site.calendarUrl && !/^https:\/\/(luma\.com|lu\.ma)\//.test(site.calendarUrl)) launch.push('Use a public Luma calendar URL.');
 const home = readFileSync('dist/client/index.html', 'utf8');
-if (home.includes('noindex')) launch.push('Build production assets again.');
+if (home.includes('noindex') || home.includes('dev-label')) launch.push('Build production assets again.');
 if (launch.length) {
   console.error(launch.join('\n'));
   process.exit(1);

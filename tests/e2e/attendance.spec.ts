@@ -283,6 +283,10 @@ test('the Owner sets name tag defaults on the Settings page', async ({ page }) =
   await expect(save).toBeDisabled();
   await page.getByLabel('Name Font Size (pt)').fill('28');
   await page.getByLabel('Role Font Size (pt)').fill('11');
+  await button(page, 'First Name Only').click();
+  await page.getByLabel('Show Job Title').check();
+  await page.getByLabel('Show Role').uncheck();
+  await expect(page.locator('.attendance-tag-inner > *')).toHaveText(['Alex', 'Event Manager']);
   await page.getByLabel('Short Side (mm)').fill('50');
   // The sample follows, and unsaved changes aren't lost by accident.
   expect(await page.locator('.attendance-tag-name').evaluate(el => parseFloat(getComputedStyle(el).fontSize) * 72 / 96)).toBeCloseTo(28, 1);
@@ -302,6 +306,8 @@ test('the Owner sets name tag defaults on the Settings page', async ({ page }) =
   const tag = dialog(page, 'Name Tag');
   await tag.getByText('Label and Font Sizes (86 × 50 mm)').click();
   await expect(tag.getByLabel('Name Font Size (pt)')).toHaveValue('28');
+  await expect(button(page, 'First Name Only')).toHaveAttribute('aria-pressed', 'true');
+  await expect(tag.locator('.attendance-tag-name')).toHaveText('Jane');
   await button(page, 'Close').click();
 
   // Name tags still work while the defaults can't be read.

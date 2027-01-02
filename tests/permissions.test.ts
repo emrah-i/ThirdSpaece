@@ -2,7 +2,7 @@ import type { PGlite } from '@electric-sql/pglite';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { newEvent } from '../src/admin/editor';
 import { directories } from '../src/shared/admin';
-import { nameTagDefaults } from '../src/shared/nameTag';
+import { nameTagDefaults, nameTagDefaultsSchema } from '../src/shared/nameTag';
 import { expandPermissions, permissions, type Permission } from '../src/shared/permissions';
 import { as, database, type Claims } from './database';
 
@@ -92,7 +92,9 @@ describe('each permission allows only its own operation', () => {
 
   it('name tag defaults, which only the Owner changes', async () => {
     const [{ name_tag }] = await run(await person('attendees.read'), 'select name_tag from public.admin_settings');
-    expect(name_tag).toEqual(nameTagDefaults);
+    // Saved before the defaults said what a tag shows, so the usual items are filled in.
+    expect(name_tag).not.toHaveProperty('items');
+    expect(nameTagDefaultsSchema.parse(name_tag)).toEqual(nameTagDefaults);
     const everyone = await person(...permissions);
     const write = (who: { sub: string }) => run(who, 'update public.admin_settings set name_tag=$1 returning id', [nameTagDefaults]);
     expect(await write(everyone)).toHaveLength(0);
@@ -340,6 +342,8 @@ it('limits image uploads to people who can edit something that uses them', async
     await expect(upload(await person(p)), p).rejects.toThrow(denied);
   expect(await run(await person(), 'select id from storage.objects')).toEqual([]);
 
+  // A migration creates the bucket. The portal can still create it if it's missing.
+  await db.query("delete from storage.buckets where id='event-media'");
   const bucket = "insert into storage.buckets values('event-media','event-media',false,5242880,array['image/png'])";
   await expect(run(await person('events.read'), bucket)).rejects.toThrow(denied);
   await run(boss, bucket);

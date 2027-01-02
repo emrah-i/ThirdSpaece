@@ -1,0 +1,33 @@
+# Brings both databases up to date with supabase/migrations: development first, then production. Fails if they end up different.
+# Needs the repository secret SUPABASE_ACCESS_TOKEN. Only main can use it.
+name: Database
+on:
+  push:
+    branches: [main]
+    paths: ['supabase/migrations/**', 'supabase/schema.sql', 'scripts/database.mjs', '.github/workflows/database.yml']
+  # Once a week, to notice a change made by hand.
+  schedule:
+    - cron: '0 13 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+# One at a time, so two pushes never change a database together.
+concurrency:
+  group: database
+  cancel-in-progress: false
+jobs:
+  migrate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run tests/permissions.test.ts tests/walkIns.test.ts
+      - run: npm run ${{ github.event_name == 'schedule' && 'db:check' || 'db:push' }}
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
